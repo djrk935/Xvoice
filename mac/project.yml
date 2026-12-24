@@ -1,0 +1,59 @@
+name: VoiceStudio
+options:
+  bundleIdPrefix: com.voicestudio
+  deploymentTarget:
+    macOS: "15.0"
+settings:
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    ARCHS: arm64
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    CODE_SIGN_IDENTITY: "-"
+    VS_ENGINE_DIR: $(SRCROOT)/../engine
+targets:
+  VoiceStudioKit:
+    type: library.static
+    platform: macOS
+    sources: [Kit]
+  VoiceStudio:
+    type: application
+    platform: macOS
+    sources: [App]
+    dependencies:
+      - target: VoiceStudioKit
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleName: Voice Studio
+        CFBundleDisplayName: Voice Studio
+        LSMinimumSystemVersion: "15.0"
+        VSEngineDir: $(VS_ENGINE_DIR)
+        NSMicrophoneUsageDescription: Voice Studio uses the microphone to record your voice. Audio never leaves your Mac.
+        LSApplicationCategoryType: public.app-category.productivity
+    entitlements:
+      path: App/VoiceStudio.entitlements
+      properties:
+        com.apple.security.device.audio-input: true
+    settings:
+      base:
+        PRODUCT_NAME: Voice Studio
+        PRODUCT_BUNDLE_IDENTIFIER: com.voicestudio.mac
+        ENABLE_HARDENED_RUNTIME: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  VoiceStudioTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests]
+    dependencies:
+      - target: VoiceStudioKit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  VoiceStudio:
+    build:
+      targets:
+        VoiceStudio: all
+    test:
+      targets: [VoiceStudioTests]

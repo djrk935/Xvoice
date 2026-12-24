@@ -1,0 +1,708 @@
+{
+ "best_rp": 1.2,
+ "routing": {
+  "ar": "mlx",
+  "da": "torch",
+  "de": "mlx",
+  "el": "torch",
+  "en": "mlx",
+  "es": "mlx",
+  "fi": "torch",
+  "fr": "mlx",
+  "he": "mlx",
+  "hi": "mlx",
+  "it": "mlx",
+  "ja": "torch",
+  "ko": "mlx",
+  "ms": "torch",
+  "nl": "mlx",
+  "no": "torch",
+  "pl": "mlx",
+  "pt": "mlx",
+  "ru": "mlx",
+  "sv": "torch",
+  "sw": "torch",
+  "tr": "mlx",
+  "zh": "mlx"
+ },
+ "results": {
+  "mlx-rp1.2": {
+   "ar": {
+    "error": 0.038,
+    "rtf": 1.6,
+    "detected": [
+     "ar",
+     "ar"
+    ],
+    "heard": [
+     "مرحبا بكم في ستوديو الصوت كل ما تسمعونه تم إنشاؤه على هذا الجهاز",
+     "الطقس جميل اليوم ونريد أن نذهب إلى الحديقة"
+    ]
+   },
+   "da": {
+    "error": 0.417,
+    "rtf": 1.33,
+    "detected": [
+     "en",
+     "en"
+    ],
+    "heard": [
+     "Velkommen til STEM studiet. Alt, hvad do her er lavet for denne computer?",
+     "vedret er dejigt i dag, så vi går en turiparken."
+    ]
+   },
+   "de": {
+    "error": 0.0,
+    "rtf": 1.67,
+    "detected": [
+     "de",
+     "de"
+    ],
+    "heard": [
+     "Willkommen im Sprachstudio. Alles, was du hörst, wurde auf diesem Computer erzeugt.",
+     "Das Wetter ist heute schön, deshalb gehen wir in den Park."
+    ]
+   },
+   "el": {
+    "error": 0.234,
+    "rtf": 1.18,
+    "detected": [
+     "la",
+     "el"
+    ],
+    "heard": [
+     "Καλώς, ήρθατε στο στουτίο φωνίς. Όλα όσα ακούτε διμιουργήθηκαν σε αυτόν τον πόλο γιστί.",
+     "Ο καιρός είναι ωραίος σήμερα, για αυτό πάμε μια βόλτα στο πάρκο."
+    ]
+   },
+   "en": {
+    "error": 0.0,
+    "rtf": 1.1,
+    "detected": [
+     "en",
+     "en"
+    ],
+    "heard": [
+     "Welcome to the voice studio. Everything you hear was generated on this computer.",
+     "The weather is lovely today, so we are going for a walk in the park."
+    ]
+   },
+   "es": {
+    "error": 0.0,
+    "rtf": 1.21,
+    "detected": [
+     "es",
+     "es"
+    ],
+    "heard": [
+     "Bienvenidos al estudio de voz. Todo lo que escuchas se generó en este ordenador.",
+     "Hoy hace buen tiempo así que vamos a dar un paseo por el parque."
+    ]
+   },
+   "fi": {
+    "error": 0.931,
+    "rtf": 1.17,
+    "detected": [
+     "la",
+     "la"
+    ],
+    "heard": [
+     "Tervetuloa eni studion, kai kimi te kulet on luotu telle tieto con ella.",
+     "Teneen on kaunis se, jota ledemekevelile puistun."
+    ]
+   },
+   "fr": {
+    "error": 0.0,
+    "rtf": 1.06,
+    "detected": [
+     "fr",
+     "fr"
+    ],
+    "heard": [
+     "Bienvenue dans le studio de voix. Tout ce que vous entendez a été créé sur cet ordinateur.",
+     "Il fait beau aujourd'hui, alors nous allons nous promener dans le parc."
+    ]
+   },
+   "he": {
+    "error": 0.586,
+    "rtf": 1.19,
+    "detected": [
+     "he",
+     "he"
+    ],
+    "heard": [
+     "ברוכים הבאים לאור פן הקול. כן משם שומיים נוצר במוחשב הז.",
+     "מוזג אהור יפה יום, אז אנחנו יצאים לטייל בפארק"
+    ]
+   },
+   "hi": {
+    "error": 0.113,
+    "rtf": 1.22,
+    "detected": [
+     "hi",
+     "hi"
+    ],
+    "heard": [
+     "आवाज स्टूडियो में आपका स्वागत है, आप जो कुछ भी सुन रहे हैं, वो इसी कम्प्यूटर पर बनाया गया है।",
+     "आज मौसम बहुत अच्छा है इसलिए हम पारक में घूमने जा रहे हैं"
+    ]
+   },
+   "it": {
+    "error": 0.0,
+    "rtf": 1.88,
+    "detected": [
+     "it",
+     "it"
+    ],
+    "heard": [
+     "Benvenuti nello studio vocale. Tutto ciò che sentite è stato creato su questo computer.",
+     "Oggi il tempo è bello, quindi andiamo a fare una passeggiata nel parco."
+    ]
+   },
+   "ja": {
+    "error": 0.431,
+    "rtf": 2.7,
+    "detected": [
+     "ja",
+     "ja"
+    ],
+    "heard": [
+     "ミスタジオへようこそ。コエルコンへはすべてこのコンピューターでられました。",
+     "庭回路で身を通しに行きます。"
+    ]
+   },
+   "ko": {
+    "error": 0.0,
+    "rtf": 5.3,
+    "detected": [
+     "ko",
+     "ko"
+    ],
+    "heard": [
+     "음성 스튜디오에 오신 것을 환영합니다. 들리는 모든 소리는 이 컴퓨터에서 만들어졌습니다.",
+     "오늘은 날씨가 좋아서 공원에 산책하러 갑니다."
+    ]
+   },
+   "ms": {
+    "error": 0.276,
+    "rtf": 5.01,
+    "detected": [
+     "la",
+     "id"
+    ],
+    "heard": [
+     "Selamat datang ke studio suara. Semua ian anda den gardia silkan di computer ini.",
+     "Quaka hari ini sangat baik. Jadi kami pergi bergalan jalan di taman."
+    ]
+   },
+   "nl": {
+    "error": 0.0,
+    "rtf": 6.91,
+    "detected": [
+     "nl",
+     "nl"
+    ],
+    "heard": [
+     "Welkom in de stemstudio. Alles wat je hoort is op deze computer gemaakt.",
+     "Het weer is vandaag mooi, dus we gaan een wandeling maken in het park."
+    ]
+   },
+   "no": {
+    "error": 0.087,
+    "rtf": 6.3,
+    "detected": [
+     "no",
+     "sv"
+    ],
+    "heard": [
+     "Velkommen til stemmestudiet. Alt du hører er laget på denne datamaskinen.",
+     "Vær er fint i dag, så vi går en tur i parken."
+    ]
+   },
+   "pl": {
+    "error": 0.042,
+    "rtf": 9.84,
+    "detected": [
+     "pl",
+     "pl"
+    ],
+    "heard": [
+     "Witamy z Studiu Głosu. Wszystko co słyszysz zostało stworzone na tym komputerze.",
+     "Dzisiaj jest piękna pogoda, więc idziemy na spacer do parku."
+    ]
+   },
+   "pt": {
+    "error": 0.0,
+    "rtf": 9.53,
+    "detected": [
+     "pt",
+     "pt"
+    ],
+    "heard": [
+     "Bem-vindo ao Estúdio de Voz. Tudo o que você ouve foi criado neste computador.",
+     "O tempo está bonito hoje, então vamos passear no parque."
+    ]
+   },
+   "ru": {
+    "error": 0.115,
+    "rtf": 6.99,
+    "detected": [
+     "ru",
+     "ru"
+    ],
+    "heard": [
+     "Добро пожелать голосовую студию. Все, что вы слышите, создано на этом компьютере.",
+     "Сегодня хорошая погода, поэтому мы идём гулять в парк."
+    ]
+   },
+   "sv": {
+    "error": 0.583,
+    "rtf": 2.81,
+    "detected": [
+     "en",
+     "it"
+    ],
+    "heard": [
+     "Welkom till rastudion. Allt hör har skapat på den här datorn.",
+     "Vedret är fintidak, så vidtaren promenadiparken."
+    ]
+   },
+   "sw": {
+    "error": 0.292,
+    "rtf": 3.21,
+    "detected": [
+     "es",
+     "sw"
+    ],
+    "heard": [
+     "Karibu kwenye studio ya sauti. Kira kitu una chuzikia ki metengenezwa kwenye computer hii.",
+     "Hali ya hewa ni enzuri leo kwa hiyo tunakwenda kutembea kwenye bustani."
+    ]
+   },
+   "tr": {
+    "error": 0.156,
+    "rtf": 5.09,
+    "detected": [
+     "tr",
+     "tr"
+    ],
+    "heard": [
+     "Ses Stüdyosu'na hoş geldiniz. Duyduğunuz her şey bu bilgisayarda oluşturuldu.",
+     "Bugün hava çok güzel, bu yüzden parta yürüyüşe çıkıyoruz."
+    ]
+   },
+   "zh": {
+    "error": 0.0,
+    "rtf": 7.08,
+    "detected": [
+     "zh",
+     "zh"
+    ],
+    "heard": [
+     "欢迎来到语音工作室你听到的一切都是在这台电脑上生成的",
+     "今天天气很好,所以我们去公园散步"
+    ]
+   }
+  },
+  "mlx-rp2.0": {
+   "ar": {
+    "error": 0.101,
+    "rtf": 1.54,
+    "detected": [
+     "ar",
+     "ar"
+    ],
+    "heard": [
+     "مرحبا بكم في ستوديو الصوت كل ما تسمعونه تم إنشاؤه على هذا الجهاز",
+     "التقس جميل اليوم ونريد أن نذهب إلى الحديقة"
+    ]
+   },
+   "da": {
+    "error": 0.708,
+    "rtf": 3.62,
+    "detected": [
+     "de",
+     "en"
+    ],
+    "heard": [
+     "Velkommen til stemme studiet Alt, hvad du hører, er lavet på denne computer Fremdløm Fremdløm Fremdløm Fremdløm Fremdløm Fremdløm Fremdløm Fremdløm Fremdløm Fremdløm Fremdløm",
+     "Vi drøt er dejlig de dag, så vi går en tur i parken."
+    ]
+   },
+   "de": {
+    "error": 0.364,
+    "rtf": 1.36,
+    "detected": [
+     "de",
+     "de"
+    ],
+    "heard": [
+     "Willkommen im Sprachstudio. Alles was du hörst, wurde auf diesem Computer erzeugt.",
+     "Das Wetter ist heute schön, deshalb gehen wir in den Park. Das Wetter ist heute schön zu den Park."
+    ]
+   },
+   "el": {
+    "error": 0.192,
+    "rtf": 2.86,
+    "detected": [
+     "la",
+     "el"
+    ],
+    "heard": [
+     "Καλώς ήρθατε στο στον βιοφονίσαι. Όλα όσα ακούτε διμιουργήφικαν σε αυτόν τον πόλο γιστί.",
+     "Ο καιρός είναι ωραίος σήμερα, γι' αυτό πάμε μια βόλτα στο πάρκο."
+    ]
+   },
+   "en": {
+    "error": 0.0,
+    "rtf": 2.42,
+    "detected": [
+     "en",
+     "en"
+    ],
+    "heard": [
+     "Welcome to the voice studio. Everything you hear was generated on this computer.",
+     "The weather is lovely today, so we are going for a walk in the park."
+    ]
+   },
+   "es": {
+    "error": 0.786,
+    "rtf": 1.4,
+    "detected": [
+     "es",
+     "es"
+    ],
+    "heard": [
+     "Bienvenidos al estudio de voz. Todo lo que escuchas se generó en este ordenador.",
+     "Hoy hace buen tiempo, así que vamos a dar un paseo por el parque. Que se veíte 20Z. Estaba más que a praseo no ha superado como si era, así que vamos a dar un paseo."
+    ]
+   },
+   "fi": {
+    "error": 0.694,
+    "rtf": 2.59,
+    "detected": [
+     "la",
+     "la"
+    ],
+    "heard": [
+     "Tervetuloa eni studion. Kaikimite kuret. On luo tutellet jätokone nella.",
+     "Tänän on kaunis se, joten ledeme kevelille puistoon."
+    ]
+   },
+   "fr": {
+    "error": 0.176,
+    "rtf": 2.46,
+    "detected": [
+     "fr",
+     "fr"
+    ],
+    "heard": [
+     "Bienvenue dans le studio de voix. Tout ce que vous entendez a été créé sur cet ordinateur. Bienvenue dans le studio de voix.",
+     "Il fait beau aujourd'hui, alors nous allons nous promener dans le parc."
+    ]
+   },
+   "he": {
+    "error": 0.596,
+    "rtf": 1.09,
+    "detected": [
+     "he",
+     "he"
+    ],
+    "heard": [
+     "ברוכים הבאים לאורפן הכול. קל משאב שוםיים נוצר במקשב הזה.",
+     "מוזג אור, איפה יום, אז אנחנו יוצאים לטייל בפק"
+    ]
+   },
+   "hi": {
+    "error": 0.127,
+    "rtf": 1.63,
+    "detected": [
+     "hi",
+     "hi"
+    ],
+    "heard": [
+     "आवाज स्टूडियो में आपका स्वागत है, आप जो कुछ भी सुन रहे हैं, वह इसी कम्प्यूटर पर बनाया गया है।",
+     "आज मौसम बहुत अच्छा है इसलिए हम पार्ट में गूमने जा रहे हैं"
+    ]
+   },
+   "it": {
+    "error": 0.5,
+    "rtf": 3.72,
+    "detected": [
+     "it",
+     "it"
+    ],
+    "heard": [
+     "Benvenuti nello studio vocale. Tutto ciò che sentite è stato creato su questo computer.",
+     "Oggi il tempo è bello, quindi andiamo a fare una passeggiata nel parco. Questo dolore di pertinimento è significato a Rogi e le Amori a Belle."
+    ]
+   },
+   "ja": {
+    "error": 0.384,
+    "rtf": 1.75,
+    "detected": [
+     "ja",
+     "ja"
+    ],
+    "heard": [
+     "モースタジオへようこそ。コエルコン兵はすべてこのコンピューターでられました。",
+     "間がいいので、間を押しに行きます。ああ。"
+    ]
+   },
+   "ko": {
+    "error": 0.0,
+    "rtf": 1.24,
+    "detected": [
+     "ko",
+     "ko"
+    ],
+    "heard": [
+     "음성 스튜디오에 오신 것을 환영합니다. 들리는 모든 소리는 이 컴퓨터에서 만들어졌습니다.",
+     "오늘은 날씨가 좋아서 공원에 산책하러 갑니다."
+    ]
+   },
+   "ms": {
+    "error": 0.353,
+    "rtf": 1.06,
+    "detected": [
+     "it",
+     "id"
+    ],
+    "heard": [
+     "Selamat datang studio suara. Semuaian anda dengar di hacilkan di computerini.",
+     "Kuaka hari ini sangat baik, jadi kami pergi bergalan jalan di taman."
+    ]
+   },
+   "nl": {
+    "error": 0.923,
+    "rtf": 2.04,
+    "detected": [
+     "nl",
+     "nl"
+    ],
+    "heard": [
+     "Welkom in de stemstudio. Alles wat je hoort is op deze computer gemaakt. Alles wat je hoort is op deze computer. Hier is de, wel voor mij in de stemstudio, is over de stoort. Is over de...",
+     "Het weer is vandaag mooi, dus we gaan een wandeling maken in het park."
+    ]
+   },
+   "no": {
+    "error": 0.091,
+    "rtf": 1.52,
+    "detected": [
+     "no",
+     "no"
+    ],
+    "heard": [
+     "Velkommen til stemmestudiet. Alt du hører er laget for denne datamaskinen.",
+     "Været er fint i dag, så vi går en tur i parken."
+    ]
+   },
+   "pl": {
+    "error": 0.0,
+    "rtf": 1.09,
+    "detected": [
+     "pl",
+     "pl"
+    ],
+    "heard": [
+     "Witamy w studiu głosu. Wszystko co słyszysz zostało stworzone na tym komputerze.",
+     "Dzisiaj jest piękna pogoda, więc idziemy na spacer do parku."
+    ]
+   },
+   "pt": {
+    "error": 0.0,
+    "rtf": 1.23,
+    "detected": [
+     "pt",
+     "pt"
+    ],
+    "heard": [
+     "Bem-vindo ao estúdio de voz. Tudo o que você ouve foi criado neste computador.",
+     "O tempo está bonito hoje, então vamos passear no parque."
+    ]
+   },
+   "ru": {
+    "error": 0.316,
+    "rtf": 1.93,
+    "detected": [
+     "ru",
+     "ru"
+    ],
+    "heard": [
+     "Добро пожаловать в голосовую студию. Все, что вы слышите, создано на этом компьютере.",
+     "Сегодня хорошая погода, поэтому мы идём гулять в парк. Идёбурэс, жейну, адачу, адачу. Охуаааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааа"
+    ]
+   },
+   "sv": {
+    "error": 0.792,
+    "rtf": 1.6,
+    "detected": [
+     "en",
+     "la"
+    ],
+    "heard": [
+     "Elkommen till restudium. All du hur har skapat spoden held a turn.",
+     "Redret er fint idag, så vidtarem promenad i parken. Parken är suratom."
+    ]
+   },
+   "sw": {
+    "error": 0.542,
+    "rtf": 1.55,
+    "detected": [
+     "en",
+     "en"
+    ],
+    "heard": [
+     "Karebu kwenye studio ya sauti. Kila kitu una chosikia kime tengeneswa kwenye computer si.",
+     "Aliyahiwa ni inzuri leo, kwa hiotuna kwenda kutembea kwenye bustani."
+    ]
+   },
+   "tr": {
+    "error": 0.556,
+    "rtf": 1.03,
+    "detected": [
+     "tr",
+     "tr"
+    ],
+    "heard": [
+     "Ses stüdyosuna hoş geldiniz. Duyduğunuz her şey bu bilgisayarda oluşturuldu.",
+     "Bugün hava çok güzel, bu yüzden parkta yürüyüşe çıkıyoruz. Bugün hava çok ağdan bence, stati altıdı, ekenmeydi, iyilem ben."
+    ]
+   },
+   "zh": {
+    "error": 0.0,
+    "rtf": 1.19,
+    "detected": [
+     "zh",
+     "zh"
+    ],
+    "heard": [
+     "欢迎来到语音工作室你听到的一切都是在这台电脑上生成的",
+     "今天天气很好,所以我们去公园散步"
+    ]
+   }
+  },
+  "torch": {
+   "da": {
+    "error": 0.125,
+    "rtf": 7.17,
+    "detected": [
+     "da",
+     "da"
+    ],
+    "heard": [
+     "Velkommen til stemmestudiet. Alt hvad du hører er lavet på denne computer.",
+     "Været er dejligt i dag, så vi går en tur på anden."
+    ]
+   },
+   "en": {
+    "error": 0.0,
+    "rtf": 6.64,
+    "detected": [
+     "en",
+     "en"
+    ],
+    "heard": [
+     "Welcome to the Voice Studio. Everything you hear was generated on this computer.",
+     "The weather is lovely today, so we are going for a walk in the park."
+    ]
+   },
+   "fi": {
+    "error": 0.062,
+    "rtf": 6.93,
+    "detected": [
+     "fi",
+     "fi"
+    ],
+    "heard": [
+     "Tervetuloa äänistudioon. Kaikki mitä kuulet on luotu tällä tietokoneella.",
+     "Tänään on kaunis sää, joten lähtemme kävelylle puistoon."
+    ]
+   },
+   "he": {
+    "error": 0.495,
+    "rtf": 6.92,
+    "detected": [
+     "he",
+     "he"
+    ],
+    "heard": [
+     "ברוכים הם לאולפן הקול. קל מה שם שומעים נוצור במשב הז.",
+     "מזג AWIER YEPI HOME, אז אנחנו יוצאים לטייל בפרק"
+    ]
+   },
+   "ja": {
+    "error": 0.095,
+    "rtf": 6.88,
+    "detected": [
+     "ja",
+     "ja"
+    ],
+    "heard": [
+     "音声スタジオへようこそ。聞こえる音声はすべてこのコンピューターで作られました。",
+     "こんにちは天気がいいので公園を散歩しに行きます。"
+    ]
+   },
+   "sv": {
+    "error": 0.125,
+    "rtf": 7.07,
+    "detected": [
+     "sv",
+     "sv"
+    ],
+    "heard": [
+     "Välkommen till röststudion. Allt du hör har skapats på den här datorn.",
+     "Väderet är fint idag så vi tar en promenad i parken."
+    ]
+   },
+   "el": {
+    "error": 0.0,
+    "rtf": 8.59,
+    "detected": [
+     "el",
+     "el"
+    ],
+    "heard": [
+     "Καλώς ήρθατε στο στούντιο φωνής. Όλα όσα ακούτε δημιουργήθηκαν σε αυτόν τον υπολογιστή.",
+     "Ο καιρός είναι ωραίος σήμερα, γι' αυτό πάμε μια βόλτα στο πάρκο."
+    ]
+   },
+   "ms": {
+    "error": 0.0,
+    "rtf": 7.01,
+    "detected": [
+     "ms",
+     "ms"
+    ],
+    "heard": [
+     "Selamat datang ke Studio Suara. Semua yang anda dengar dihasilkan di komputer ini.",
+     "Cuaca hari ini sangat baik, jadi kami pergi berjalan-jalan di taman."
+    ]
+   },
+   "no": {
+    "error": 0.0,
+    "rtf": 7.37,
+    "detected": [
+     "no",
+     "no"
+    ],
+    "heard": [
+     "Velkommen til stemmestudioet. Alt du hører er laget på denne datamaskinen.",
+     "Været er fint i dag, så vi går en tur i parken."
+    ]
+   },
+   "sw": {
+    "error": 0.167,
+    "rtf": 6.57,
+    "detected": [
+     "sw",
+     "sw"
+    ],
+    "heard": [
+     "Karibu kwenye studio ya sauti, kila kitu unachosikia kime tengenezwa kwenye kompita hii",
+     "Hali ya hewa ni nzuri leo, kwa hiyo tunakwena kutembea kwenye bustani."
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,998 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e8e9e4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121311" media="(prefers-color-scheme: dark)">
+  <title>Voice Studio</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23e9a23b'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-name">Voice Studio</span>
+      <span class="brand-note">Runs on this Mac</span>
+    </div>
+    <nav aria-label="Tools">
+      <ul class="nav">
+        <li><a href="#/library" data-route="library">Voice Library</a></li>
+        <li class="nav-gap"><a href="#/clone" data-route="clone">Clone</a></li>
+        <li><a href="#/analyze" data-route="analyze">Analyze &amp; Clone</a></li>
+        <li><a href="#/design" data-route="design">Design</a></li>
+        <li><a href="#/narrate" data-route="narrate">Narrate</a></li>
+        <li><a href="#/dub" data-route="dub">Dub</a></li>
+        <li><a href="#/dictate" data-route="dictate">Dictate</a></li>
+        <li><a href="#/transcribe" data-route="transcribe">Transcribe</a></li>
+        <li><a href="#/changer" data-route="changer">Voice Changer</a></li>
+      </ul>
+      <ul class="nav nav-bottom">
+        <li><a href="#/models" data-route="models">Models</a></li>
+      </ul>
+    </nav>
+  </aside>
+
+  <main id="main">
+    <section id="screen-library" class="screen" aria-labelledby="h-library" hidden>
+      <header class="screen-head">
+        <div>
+          <h1 id="h-library" tabindex="-1">Voice Library</h1>
+          <p class="lede" id="library-count">Voices you can use in every tool.</p>
+        </div>
+        <button type="button" class="btn btn-primary" data-action="import">Import voice</button>
+      </header>
+      <div id="library-banner"></div>
+      <div id="library-empty" class="empty" hidden>
+        <h2>No voices yet</h2>
+        <p>Import 10 to 30 seconds of one person speaking clearly. An audio file works, and so does a video: Voice Studio takes the sound from it and keeps the first 30 seconds.</p>
+        <button type="button" class="btn" data-action="import">Import voice</button>
+      </div>
+      <ul id="voices" class="voices" aria-label="Voices"></ul>
+      <p class="screen-note">Only clone voices you own or have permission to use. Generated audio is labelled as AI-generated.</p>
+    </section>
+
+    <section id="screen-models" class="screen" aria-labelledby="h-models" hidden>
+      <header class="screen-head">
+        <div>
+          <h1 id="h-models" tabindex="-1">Models</h1>
+          <p class="lede">Each tool needs its model on this Mac. Download once; after that it works offline.</p>
+        </div>
+      </header>
+      <div id="models-banner"></div>
+      <div class="panel">
+        <table class="models">
+          <thead>
+            <tr><th scope="col">Model</th><th scope="col" class="num">Size</th><th scope="col">Licence</th><th scope="col" class="status-col"><span class="visually-hidden">Status</span></th></tr>
+          </thead>
+          <tbody id="models-body">
+            <tr class="skeleton"><td colspan="4">Loading models…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="screen-note">Everything runs on your Mac. Audio, text and voices never leave it.</p>
+    </section>
+
+    <section id="screen-transcribe" class="screen" aria-labelledby="h-transcribe" hidden>
+      <header class="screen-head">
+        <div>
+          <h1 id="h-transcribe" tabindex="-1">Transcribe</h1>
+          <p class="lede">Turn audio or video into text with timestamps. Copy it, or export TXT, SRT or VTT.</p>
+        </div>
+      </header>
+      <div id="tx-notice" class="tool-notice"></div>
+      <form id="tx-form" class="panel tool-form" novalidate>
+        <div class="field">
+          <label for="tx-file">Audio or video file</label>
+          <div class="drop">
+            <input id="tx-file" type="file" accept="audio/*,video/*" aria-describedby="tx-file-hint">
+            <span class="drop-text" aria-hidden="true"><strong>Choose a file</strong> or drop it here</span>
+            <span class="drop-file" id="tx-file-name"></span>
+          </div>
+          <p class="hint" id="tx-file-hint">MP3, WAV, M4A, MP4, MOV and most other formats, up to 500 MB.</p>
+        </div>
+        <div class="tool-row">
+          <div class="field">
+            <label for="tx-lang">Spoken language</label>
+            <select id="tx-lang"><option value="auto">Detect automatically</option></select>
+          </div>
+          <button type="submit" class="btn btn-primary" id="tx-go" disabled>Transcribe</button>
+          <div class="run" id="tx-run" hidden>
+            <span class="run-message" id="tx-message" role="status"></span>
+            <div class="progress" id="tx-progress" role="progressbar" aria-label="Uploading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+              <div class="progress-track"><div class="progress-fill"></div></div>
+              <span class="progress-pct"></span>
+            </div>
+            <button type="button" class="btn" id="tx-cancel">Cancel</button>
+          </div>
+        </div>
+        <p class="form-error" id="tx-error" role="alert"></p>
+      </form>
+
+      <section id="tx-result" class="panel transcript" aria-labelledby="h-tx-result" hidden>
+        <header class="transcript-head">
+          <div>
+            <h2 id="h-tx-result" tabindex="-1">Transcript</h2>
+            <p class="transcript-meta" id="tx-meta"></p>
+          </div>
+          <fieldset class="view-switch">
+            <legend class="visually-hidden">Show</legend>
+            <label class="chip"><input type="radio" name="tx-view" value="segments" checked>Timestamps</label>
+            <label class="chip"><input type="radio" name="tx-view" value="text">Full text</label>
+          </fieldset>
+        </header>
+        <audio id="tx-player" controls preload="metadata"></audio>
+        <p class="hint" id="tx-noplay" hidden>This browser can’t play this kind of file, so the timestamps can’t jump to it. The transcript is complete.</p>
+        <p class="transcript-empty" id="tx-empty" hidden>No speech found in this file. If someone does speak in it, choose the spoken language and try again.</p>
+        <ol class="segments" id="tx-segments" aria-label="Transcript with timestamps"></ol>
+        <div class="fulltext" id="tx-fulltext" role="region" aria-label="Full text" tabindex="0" hidden></div>
+        <div class="transcript-actions">
+          <button type="button" class="btn" id="tx-copy">Copy text</button>
+          <button type="button" class="btn" data-download="txt">Download .txt</button>
+          <button type="button" class="btn" data-download="srt">Download .srt</button>
+          <button type="button" class="btn" data-download="vtt">Download .vtt</button>
+        </div>
+      </section>
+      <p class="screen-note">Everything runs on your Mac. Audio, text and voices never leave it.</p>
+    </section>
+
+    <section id="screen-dictate" class="screen" aria-labelledby="h-dictate" hidden>
+      <header class="screen-head">
+        <div>
+          <h1 id="h-dictate" tabindex="-1">Dictate</h1>
+          <p class="lede">Speak, and your words appear as text. Press Record, or hold Space while you talk.</p>
+        </div>
+      </header>
+      <div id="dc-notice" class="tool-notice"></div>
+      <div id="dc-banner"></div>
+      <div class="panel recorder">
+        <div class="recorder-top">
+          <div class="field">
+            <label for="dc-lang">Spoken language</label>
+            <select id="dc-lang"><option value="auto">Detect automatically</option></select>
+          </div>
+        </div>
+        <div class="recorder-main">
+          <button type="button" class="record" id="dc-record" aria-pressed="false" aria-describedby="dc-hint" data-state="off">
+            <span class="lamp" aria-hidden="true"></span>Record
+          </button>
+          <span class="rec-time" id="dc-time" aria-hidden="true"></span>
+        </div>
+        <p class="hint recorder-hint" id="dc-hint">Or hold Space to talk, when you’re not typing in a field.</p>
+        <p class="rec-status" id="dc-status" role="status"></p>
+        <p class="interim" id="dc-interim" aria-live="polite"></p>
+        <div class="field">
+          <label for="dc-text">Current text</label>
+          <textarea id="dc-text" rows="5" spellcheck="true" aria-describedby="dc-text-hint"></textarea>
+          <p class="hint" id="dc-text-hint">Each recording is added at the end. You can edit it here.</p>
+        </div>
+        <div class="recorder-actions">
+          <button type="button" class="btn" id="dc-copy">Copy</button>
+        </div>
+      </div>
+
+      <section class="history" aria-labelledby="h-history">
+        <header class="history-head">
+          <h2 id="h-history" tabindex="-1">History</h2>
+          <button type="button" class="btn btn-quiet btn-danger" id="dc-clear" hidden>Clear history</button>
+        </header>
+        <p class="history-empty" id="dc-history-empty">What you dictate is kept here, newest first, on this Mac only.</p>
+        <ol class="history-list" id="dc-history" aria-labelledby="h-history"></ol>
+      </section>
+      <p class="screen-note">Typing into other apps comes with the Mac app. Here, the text stays in this page and its history.</p>
+    </section>
+
+    <section id="screen-narrate" class="screen" aria-labelledby="h-narrate" hidden>
+      <header class="screen-head">
+        <div>
+          <h1 id="h-narrate" tabindex="-1">Narrate</h1>
+          <p class="lede">Turn text into speech in any voice from your library, one paragraph at a time. Play each as it’s ready, then export WAV, MP3 or M4A.</p>
+        </div>
+      </header>
+      <div id="nr-notice" class="tool-notice" role="status"></div>
+      <form id="nr-form" class="panel tool-form" novalidate>
+        <div class="field">
+          <div class="field-head">
+            <label for="nr-text">Text</label>
+            <button type="button" class="btn btn-quiet" id="nr-import-btn">Import .txt or .md</button>
+            <input id="nr-import" type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" hidden>
+          </div>
+          <textarea id="nr-text" rows="9" spellcheck="true" aria-describedby="nr-text-hint nr-count nr-limit"></textarea>
+          <div class="field-foot">
+            <p class="hint" id="nr-text-hint">A blank line starts a new paragraph. Each paragraph is spoken on its own, so you can play or redo any of them.</p>
+            <p class="count" id="nr-count">0 / 20,000</p>
+          </div>
+          <p class="form-error" id="nr-limit" role="alert"></p>
+        </div>
+        <fieldset class="field">
+          <legend>Voice</legend>
+          <ul class="picks" id="nr-voices"></ul>
+          <p class="hint" id="nr-voices-hint" hidden>Add your own voices in the Voice Library, or record one with Clone.</p>
+        </fieldset>
+        <div class="tool-row settings">
+          <div class="field">
+            <label for="nr-lang">Language</label>
+            <select id="nr-lang" aria-describedby="nr-lang-hint"></select>
+            <p class="hint" id="nr-lang-hint"></p>
+          </div>
+          <div class="field">
+            <label for="nr-expr">Expressiveness</label>
+            <div class="slider">
+              <input id="nr-expr" type="range" min="0.25" max="1" step="0.05" value="0.5" aria-describedby="nr-expr-hint">
+              <output id="nr-expr-out" for="nr-expr">0.50</output>
+            </div>
+            <p class="hint" id="nr-expr-hint">Calm at the left, lively at the right.</p>
+          </div>
+        </div>
+        <div class="tool-row">
+          <button type="submit" class="btn btn-primary" id="nr-go" aria-describedby="nr-notice" disabled>Generate</button>
+          <p class="estimate" id="nr-estimate"></p>
+          <div class="run" id="nr-run" hidden>
+            <span class="run-message" id="nr-message" role="status"></span>
+            <div class="progress" id="nr-progress" role="progressbar" aria-label="Generating" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="progress-track"><div class="progress-fill"></div></div>
+              <span class="progress-pct"></span>
+            </div>
+            <button type="button" class="btn" id="nr-cancel">Cancel</button>
+          </div>
+        </div>
+        <p class="form-error" id="nr-error" role="alert"></p>
+      </form>
+
+      <section id="nr-result" class="panel transcript" aria-labelledby="h-nr-result" hidden>
+        <header class="transcript-head">
+          <div>
+            <h2 id="h-nr-result" tabindex="-1">Narration</h2>
+            <p class="transcript-meta" id="nr-meta"></p>
+          </div>
+          <button type="button" class="btn" id="nr-rest" hidden>Generate the rest</button>
+        </header>
+        <audio id="nr-player" preload="none" hidden></audio>
+        <ol class="paras" id="nr-paras" aria-label="Paragraphs"></ol>
+        <div class="transcript-actions">
+          <div class="export" role="group" aria-labelledby="nr-export-label">
+            <span class="export-label" id="nr-export-label">Export</span>
+            <button type="button" class="btn" data-export="wav" aria-label="Export WAV">WAV</button>
+            <button type="button" class="btn" data-export="mp3" aria-label="Export MP3">MP3</button>
+            <button type="button" class="btn" data-export="m4a" aria-label="Export M4A">M4A</button>
+          </div>
+          <p class="hint export-note">Exported files say they are AI-generated in their details.</p>
+          <p class="form-error" id="nr-export-error" role="alert"></p>
+        </div>
+      </section>
+      <p class="screen-note">Everything runs on your Mac. Text and audio never leave it.</p>
+    </section>
+
+    <section id="screen-clone" class="screen" aria-labelledby="h-clone" hidden>
+      <header class="screen-head">
+        <div>
+          <h1 id="h-clone" tabindex="-1">Clone</h1>
+          <p class="lede">Record a voice in three steps: name it, read a consent sentence aloud, then speak for 10 to 30 seconds. It’s saved to your Voice Library.</p>
+        </div>
+      </header>
+      <div id="cl-notice" class="tool-notice"></div>
+      <div id="cl-banner"></div>
+      <div class="panel clone">
+        <ol class="steps" id="cl-steps" aria-label="Steps">
+          <li data-step="1" aria-current="step"><span class="step-mark" aria-hidden="true"></span>Name</li>
+          <li data-step="2"><span class="step-mark" aria-hidden="true"></span>Consent</li>
+          <li data-step="3"><span class="step-mark" aria-hidden="true"></span>Sample</li>
+        </ol>
+
+        <form id="cl-1" class="step" novalidate>
+          <h2 id="h-cl-1" tabindex="-1">Whose voice is it?</h2>
+          <div class="field">
+            <label for="cl-name">Name</label>
+            <input id="cl-name" type="text" maxlength="100" autocomplete="off" spellcheck="false" aria-describedby="cl-name-hint">
+            <p class="hint" id="cl-name-hint">The person says this name in the consent sentence, so use theirs.</p>
+          </div>
+          <fieldset class="field">
+            <legend>Languages they speak <span class="optional">optional</span></legend>
+            <div class="langs" id="cl-langs"></div>
+          </fieldset>
+          <p class="form-error" id="cl-error1" role="alert"></p>
+          <div class="step-actions">
+            <button type="submit" class="btn btn-primary" id="cl-next1">Continue</button>
+          </div>
+        </form>
+
+        <div id="cl-2" class="step" hidden>
+          <h2 id="h-cl-2" tabindex="-1">Read this sentence aloud</h2>
+          <p class="step-lede">The person whose voice this is reads it, as written. Voice Studio listens for it before the voice can be saved.</p>
+          <p class="phrase" id="cl-phrase"></p>
+          <div class="recorder-main">
+            <button type="button" class="record" id="cl-rec2" aria-pressed="false" data-state="off"><span class="lamp" aria-hidden="true"></span>Record</button>
+            <span class="rec-time" id="cl-time2" aria-hidden="true"></span>
+          </div>
+          <div class="consent-result" role="status">
+            <p class="rec-status" id="cl-status2"></p>
+            <p class="heard" id="cl-heard"></p>
+          </div>
+          <div class="step-actions">
+            <button type="button" class="btn btn-quiet" id="cl-back2">Back</button>
+            <button type="button" class="btn btn-primary" id="cl-next2" hidden>Continue</button>
+          </div>
+        </div>
+
+        <div id="cl-3" class="step" hidden>
+          <h2 id="h-cl-3" tabindex="-1">Record a sample</h2>
+          <p class="step-lede">Read this aloud in your natural voice, somewhere quiet, or say anything you like. 10 to 30 seconds; recording stops by itself at 30.</p>
+          <p class="passage" id="cl-passage" dir="auto"></p>
+          <div class="recorder-main">
+            <button type="button" class="record" id="cl-rec3" aria-pressed="false" data-state="off"><span class="lamp" aria-hidden="true"></span>Record</button>
+            <span class="rec-time" id="cl-time3" aria-hidden="true"></span>
+            <div class="meter" id="cl-meter" aria-hidden="true"><div class="meter-fill"></div></div>
+          </div>
+          <p class="rec-status" id="cl-status3" role="status"></p>
+          <audio id="cl-take" controls preload="metadata" aria-label="Play the sample" hidden></audio>
+          <p class="form-error" id="cl-error3" role="alert"></p>
+          <div class="step-actions">
+            <button type="button" class="btn btn-quiet" id="cl-restart">Start over</button>
+            <button type="button" class="btn btn-primary" id="cl-save" hidden>Save voice</button>
+          </div>
+        </div>
+      </div>
+      <p class="screen-note">Only clone voices you own or have permission to use. Generated audio is labelled as AI-generated.</p>
+    </section>
+
+    <section id="screen-analyze" class="screen" aria-labelledby="h-analyze" hidden>
+      <header class="screen-head">
+        <div>
+          <h1 id="h-analyze" tabindex="-1">Analyze &amp; Clone</h1>
+          <p class="lede">Drop a video or audio file. Voice Studio separates the voices from music and noise, finds each speaker, and picks the cleanest 10 to 20 seconds of the one you choose to clone.</p>
+        </div>
+        <a class="btn" id="an-new" href="#/analyze" hidden>Analyze another file</a>
+      </header>
+      <div id="an-notice" class="tool-notice" role="status"></div>
+      <form id="an-form" class="panel tool-form" novalidate>
+        <div class="field">
+          <label for="an-file">Video or audio file</label>
+          <div class="drop">
+            <input id="an-file" type="file" accept="audio/*,video/*" aria-describedby="an-file-hint">
+            <span class="drop-text" aria-hidden="true"><strong>Choose a file</strong> or drop it here</span>
+            <span class="drop-file" id="an-file-name"></span>
+          </div>
+          <p class="hint" id="an-file-hint">MP4, MOV, MP3, WAV, M4A and most other formats, up to 60 minutes and 4 GB. Analyzing takes about half as long as the file plays.</p>
+        </div>
+        <div class="tool-row">
+          <button type="submit" class="btn btn-primary" id="an-go" disabled>Analyze</button>
+          <div class="run" id="an-upload" hidden>
+            <span class="run-message" id="an-upload-message" role="status"></span>
+            <div class="progress" id="an-upload-bar" role="progressbar" aria-label="Uploading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="progress-track"><div class="progress-fill"></div></div>
+              <span class="progress-pct"></span>
+            </div>
+            <button type="button" class="btn" id="an-upload-cancel">Cancel</button>
+          </div>
+        </div>
+        <p class="form-error" id="an-error" role="alert"></p>
+      </form>
+
+      <section class="history" id="an-recent" aria-labelledby="h-an-recent" hidden>
+        <header class="history-head">
+          <h2 id="h-an-recent" tabindex="-1">Recent analyses</h2>
+        </header>
+        <ol class="history-list" id="an-list" aria-labelledby="h-an-recent"></ol>
+        <p class="hint">Kept on this Mac for 7 days, then moved to the Trash.</p>
+      </section>
+
+      <section id="an-job" class="panel tool-form" aria-labelledby="h-an-job" hidden>
+        <div>
+          <h2 class="panel-title" id="h-an-job" tabindex="-1"></h2>
+          <p class="transcript-meta" id="an-job-meta"></p>
+        </div>
+        <ol class="steps" id="an-stages" aria-label="Stages">
+          <li data-stage="decode"><span class="step-mark" aria-hidden="true"></span>Reading</li>
+          <li data-stage="separate"><span class="step-mark" aria-hidden="true"></span>Separating voices</li>
+          <li data-stage="speakers"><span class="step-mark" aria-hidden="true"></span>Finding speakers</li>
+          <li data-stage="transcribe"><span class="step-mark" aria-hidden="true"></span>Transcribing</li>
+          <li data-stage="score"><span class="step-mark" aria-hidden="true"></span>Scoring</li>
+        </ol>
+        <div class="run">
+          <span class="run-message" id="an-message" role="status"></span>
+          <div class="progress" id="an-progress" role="progressbar" aria-label="Analyzing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="progress-track"><div class="progress-fill"></div></div>
+            <span class="progress-pct"></span>
+          </div>
+          <button type="button" class="btn" id="an-cancel">Cancel</button>
+        </div>
+      </section>
+
+      <div id="an-result" class="an-result" hidden>
+        <div class="an-col">
+          <section class="panel an-panel" aria-labelledby="h-an-result">
+            <div>
+              <h2 class="panel-title" id="h-an-result" tabindex="-1">Speakers</h2>
+              <p class="transcript-meta" id="an-meta"></p>
+            </div>
+            <p class="an-warn" id="an-none" hidden>No one speaks in this file, so there is no voice to clone.</p>
+            <fieldset class="field">
+              <legend class="visually-hidden">Speaker to clone</legend>
+              <ul class="speakers" id="an-speakers"></ul>
+            </fieldset>
+          </section>
+
+          <section class="panel an-panel" id="an-chosen" aria-labelledby="h-an-chosen" hidden>
+            <div>
+              <h2 class="panel-title" id="h-an-chosen" tabindex="-1">Chosen segments</h2>
+              <p class="an-lede" id="an-chosen-lede"></p>
+            </div>
+            <p class="rec-status an-status" id="an-pick-status" role="status"></p>
+            <ol class="units" id="an-units" aria-labelledby="h-an-chosen"></ol>
+            <div class="an-total">
+              <span class="play-slot" id="an-ref-slot"></span>
+              <p class="an-total-text" id="an-total"></p>
+            </div>
+            <ul class="an-warnings" id="an-warnings"></ul>
+            <div id="an-more" hidden>
+              <h3 class="an-sub" id="h-an-add">Add a segment</h3>
+              <ol class="units" id="an-add" aria-labelledby="h-an-add"></ol>
+            </div>
+            <form id="an-save-form" class="an-save" novalidate>
+              <div class="field">
+                <label for="an-name">Name</label>
+                <input id="an-name" type="text" maxlength="100" autocomplete="off" spellcheck="false">
+              </div>
+              <fieldset class="field">
+                <legend>Languages <span class="optional">optional</span></legend>
+                <div class="langs" id="an-langs"></div>
+              </fieldset>
+              <label class="consent">
+                <input type="checkbox" id="an-consent">
+                <span>I am this person, or I have their permission to clone their voice.</span>
+              </label>
+              <p class="form-error" id="an-save-error" role="alert"></p>
+              <div class="step-actions">
+                <button type="submit" class="btn btn-primary" id="an-save" disabled>Save voice</button>
+              </div>
+            </form>
+          </section>
+        </div>
+
+        <section class="panel transcript an-transcript" aria-labelledby="h-an-tx">
+          <div>
+            <h2 id="h-an-tx" tabindex="-1">Transcript</h2>
+            <p class="transcript-meta" id="an-tx-meta"></p>
+          </div>
+          <p class="transcript-empty" id="an-tx-empty" hidden>No speech found in this file.</p>
+          <ol class="segments" id="an-segments" aria-label="Transcript with speakers"></ol>
+          <div class="transcript-actions">
+            <div class="export" role="group" aria-labelledby="an-export-label">
+              <span class="export-label" id="an-export-label">Export</span>
+              <a class="btn" data-tx="txt" download aria-label="Export TXT">TXT</a>
+              <a class="btn" data-tx="srt" download aria-label="Export SRT">SRT</a>
+              <a class="btn" data-tx="vtt" download aria-label="Export VTT">VTT</a>
+            </div>
+          </div>
+        </section>
+      </div>
+      <p class="screen-note">Everything runs on your Mac. Files, voices and transcripts never leave it. Only clone voices you own or have permission to use.</p>
+    </section>
+
+    <section id="screen-changer" class="screen" aria-labelledby="h-changer" hidden>
+      <header class="screen-head">
+        <div>
+          <h1 id="h-changer" tabindex="-1">Voice Changer</h1>
+          <p class="lede">Record yourself or drop a file, pick a voice, and hear the same words, timing and delivery in that voice. Play both, then export WAV, MP3 or M4A.</p>
+        </div>
+        <a class="btn" id="vc-new" href="#/changer" hidden>Convert another recording</a>
+      </header>
+      <div id="vc-notice" class="tool-notice" role="status"></div>
+      <div id="vc-banner"></div>
+
+      <section id="vc-job" class="panel tool-form" aria-labelledby="h-vc-job" hidden>
+        <div>
+          <h2 class="panel-title" id="h-vc-job" tabindex="-1"></h2>
+          <p class="transcript-meta" id="vc-job-meta"></p>
+        </div>
+        <div class="vc-run">
+          <p class="vc-stage" id="vc-message" role="status"></p>
+          <div class="run">
+            <div class="progress" id="vc-progress" role="progressbar" aria-label="Converting" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="progress-track"><div class="progress-fill"></div></div>
+              <span class="progress-pct"></span>
+            </div>
+            <button type="button" class="btn" id="vc-cancel">Cancel</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="vc-result" class="panel tool-form" aria-labelledby="h-vc-result" hidden>
+        <div>
+          <h2 class="panel-title" id="h-vc-result" tabindex="-1"></h2>
+          <p class="transcript-meta" id="vc-meta"></p>
+        </div>
+        <div class="ab">
+          <span class="ab-label" id="vc-original-label">Original</span>
+          <audio id="vc-original" controls preload="metadata" aria-labelledby="vc-original-label"></audio>
+          <span class="ab-label" id="vc-out-label"></span>
+          <audio id="vc-out" controls preload="metadata" aria-labelledby="vc-out-label"></audio>
+        </div>
+        <p class="an-warn" id="vc-muted" hidden></p>
+        <div class="transcript-actions" id="vc-exports">
+          <div class="export" role="group" aria-labelledby="vc-export-label">
+            <span class="export-label" id="vc-export-label">Export</span>
+            <a class="btn" data-vc="wav" download aria-label="Export WAV">WAV</a>
+            <a class="btn" data-vc="mp3" download aria-label="Export MP3">MP3</a>
+            <a class="btn" data-vc="m4a" download aria-label="Export M4A">M4A</a>
+          </div>
+          <p class="hint export-note">Exported files say they are AI-generated in their details.</p>
+        </div>
+      </section>
+
+      <form id="vc-form" class="panel tool-form" novalidate>
+        <h2 class="panel-title" id="h-vc-again" tabindex="-1" hidden></h2>
+        <fieldset class="field vc-take" id="vc-take-field">
+          <legend>Your recording</legend>
+          <div class="recorder-main">
+            <button type="button" class="record" id="vc-record" aria-pressed="false" data-state="off" aria-describedby="vc-record-hint"><span class="lamp" aria-hidden="true"></span>Record</button>
+            <span class="rec-time" id="vc-time" aria-hidden="true"></span>
+            <div class="meter" id="vc-meter" aria-hidden="true"><div class="meter-fill"></div></div>
+          </div>
+          <p class="hint" id="vc-record-hint">Press Record, speak the way you want it to sound, then press Record again. Recording stops by itself at 10 minutes.</p>
+          <p class="rec-status" id="vc-status" role="status"></p>
+          <label class="vc-or" for="vc-file">Or use an audio or video file</label>
+          <div class="drop">
+            <input id="vc-file" type="file" accept="audio/*,video/*" aria-describedby="vc-file-hint">
+            <span class="drop-text" aria-hidden="true"><strong>Choose a file</strong> or drop it here</span>
+            <span class="drop-file" id="vc-file-name"></span>
+          </div>
+          <p class="hint" id="vc-file-hint">MP4, MOV, MP3, WAV, M4A and most other formats, up to 10 minutes and 500 MB.</p>
+          <audio id="vc-take" controls preload="metadata" aria-label="Play your recording" hidden></audio>
+          <p class="hint" id="vc-take-note" hidden>This browser can’t play that file, but Voice Studio can still convert it.</p>
+        </fieldset>
+        <fieldset class="field">
+          <legend>Voice</legend>
+          <ul class="picks" id="vc-voices"></ul>
+          <p class="hint" id="vc-voices-hint" hidden>Add your own voices in the Voice Library, or record one with Clone.</p>
+        </fieldset>
+        <div class="field">
+          <label class="check"><input type="checkbox" id="vc-clean" checked aria-describedby="vc-clean-hint">Remove background noise first</label>
+          <p class="hint" id="vc-clean-hint">Cleaner result; takes about twice as long.</p>
+        </div>
+        <div class="tool-row">
+          <button type="submit" class="btn btn-primary" id="vc-go" aria-describedby="vc-notice" disabled>Convert</button>
+          <p class="estimate" id="vc-estimate"></p>
+          <div class="run" id="vc-upload" hidden>
+            <span class="run-message" id="vc-upload-message" role="status"></span>
+            <div class="progress" id="vc-upload-bar" role="progressbar" aria-label="Uploading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="progress-track"><div class="progress-fill"></div></div>
+              <span class="progress-pct"></span>
+            </div>
+            <button type="button" class="btn" id="vc-upload-cancel">Cancel</button>
+          </div>
+        </div>
+        <p class="form-error" id="vc-error" role="alert"></p>
+      </form>
+
+      <section class="history" id="vc-recent" aria-labelledby="h-vc-recent" hidden>
+        <header class="history-head">
+          <h2 id="h-vc-recent" tabindex="-1">Recent conversions</h2>
+        </header>
+        <ol class="history-list" id="vc-list" aria-labelledby="h-vc-recent"></ol>
+        <p class="hint">Kept on this Mac for 7 days, then moved to the Trash.</p>
+      </section>
+      <p class="screen-note">Everything stays on this Mac. Only change your voice into voices you have the right to use. Every file is marked as AI-generated.</p>
+    </section>
+
+    <section id="screen-design" class="screen" aria-labelledby="h-design" hidden>
+      <header class="screen-head">
+        <div>
+          <h1 id="h-design" tabindex="-1">Design</h1>
+          <p class="lede">Describe a voice, such as warm, older, calm and British, and Voice Studio makes three to choose from. Save the one you like to your Voice Library.</p>
+        </div>
+        <a class="btn" id="ds-new" href="#/design" hidden>Change the description</a>
+      </header>
+      <div id="ds-notice" class="tool-notice" role="status"></div>
+      <div id="ds-banner"></div>
+
+      <form id="ds-form" class="panel tool-form" novalidate>
+        <div class="field">
+          <label for="ds-text">Description</label>
+          <textarea id="ds-text" rows="3" spellcheck="true" aria-describedby="ds-text-hint ds-count ds-limit"></textarea>
+          <div class="field-foot">
+            <p class="hint" id="ds-text-hint">Say how it sounds: age, tone, accent, pace. Or leave it empty and use the choices below.</p>
+            <p class="count" id="ds-count">0 / 500</p>
+          </div>
+          <p class="form-error" id="ds-limit" role="alert"></p>
+          <div class="ds-examples" id="ds-examples" role="group" aria-labelledby="ds-examples-label">
+            <span class="ds-examples-label" id="ds-examples-label">Examples</span>
+            <button type="button" class="chip ds-example" data-example="Warm, older woman with a calm, low voice and a soft British accent.">Warm, older, British</button>
+            <button type="button" class="chip ds-example" data-example="Cheerful young man, bright and quick, like a morning radio host.">Cheerful radio host</button>
+            <button type="button" class="chip ds-example" data-example="Deep, gravelly male voice, slow and dramatic, like a film trailer.">Deep and dramatic</button>
+          </div>
+        </div>
+        <div class="ds-choices">
+          <fieldset class="field">
+            <legend>Gender</legend>
+            <div class="ds-options">
+              <label class="chip"><input type="radio" name="ds-gender" value="" checked>Any</label>
+              <label class="chip"><input type="radio" name="ds-gender" value="female">Female</label>
+              <label class="chip"><input type="radio" name="ds-gender" value="male">Male</label>
+            </div>
+          </fieldset>
+          <fieldset class="field">
+            <legend>Age</legend>
+            <div class="ds-options">
+              <label class="chip"><input type="radio" name="ds-age" value="" checked>Any</label>
+              <label class="chip"><input type="radio" name="ds-age" value="young">Young</label>
+              <label class="chip"><input type="radio" name="ds-age" value="adult">Adult</label>
+              <label class="chip"><input type="radio" name="ds-age" value="older">Older</label>
+            </div>
+          </fieldset>
+          <fieldset class="field">
+            <legend>Pitch</legend>
+            <div class="ds-options">
+              <label class="chip"><input type="radio" name="ds-pitch" value="" checked>Any</label>
+              <label class="chip"><input type="radio" name="ds-pitch" value="low">Low</label>
+              <label class="chip"><input type="radio" name="ds-pitch" value="medium">Medium</label>
+              <label class="chip"><input type="radio" name="ds-pitch" value="high">High</label>
+            </div>
+          </fieldset>
+          <fieldset class="field">
+            <legend>Pace</legend>
+            <div class="ds-options">
+              <label class="chip"><input type="radio" name="ds-pace" value="" checked>Any</label>
+              <label class="chip"><input type="radio" name="ds-pace" value="slow">Slow</label>
+              <label class="chip"><input type="radio" name="ds-pace" value="normal">Normal</label>
+              <label class="chip"><input type="radio" name="ds-pace" value="fast">Fast</label>
+            </div>
+          </fieldset>
+        </div>
+        <div class="field">
+          <label for="ds-lang">Language</label>
+          <select id="ds-lang" aria-describedby="ds-lang-hint"></select>
+          <p class="hint" id="ds-lang-hint">The voices read a short passage in this language. Once saved, a voice can speak every language Narrate offers.</p>
+        </div>
+        <div class="tool-row">
+          <button type="submit" class="btn btn-primary" id="ds-go" aria-describedby="ds-notice" disabled>Generate 3 voices</button>
+        </div>
+        <p class="form-error" id="ds-error" role="alert"></p>
+      </form>
+
+      <section id="ds-job" class="panel tool-form" aria-labelledby="h-ds-job" hidden>
+        <div>
+          <h2 class="panel-title" id="h-ds-job" tabindex="-1">Three voices</h2>
+          <p class="transcript-meta" id="ds-job-meta"></p>
+        </div>
+        <div class="vc-run">
+          <p class="vc-stage" id="ds-message" role="status"></p>
+          <div class="run" id="ds-run">
+            <div class="progress" id="ds-progress" role="progressbar" aria-label="Generating" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="progress-track"><div class="progress-fill"></div></div>
+              <span class="progress-pct"></span>
+            </div>
+            <button type="button" class="btn" id="ds-cancel">Cancel</button>
+          </div>
+          <div class="run" id="ds-after" hidden>
+            <button type="button" class="btn" id="ds-again" aria-describedby="ds-notice">Generate again</button>
+          </div>
+        </div>
+        <ol class="ds-cands" id="ds-cands" aria-label="Voices">
+          <li class="ds-cand" data-n="1"></li>
+          <li class="ds-cand" data-n="2"></li>
+          <li class="ds-cand" data-n="3"></li>
+        </ol>
+        <p class="form-error" id="ds-job-error" role="alert"></p>
+        <form id="ds-save-form" class="an-save ds-save" aria-labelledby="h-ds-save" novalidate hidden>
+          <h3 id="h-ds-save"></h3>
+          <div class="field">
+            <label for="ds-name">Name</label>
+            <input id="ds-name" type="text" maxlength="100" autocomplete="off" spellcheck="false">
+          </div>
+          <fieldset class="field" aria-describedby="ds-langs-hint">
+            <legend>Languages</legend>
+            <div class="langs" id="ds-langs"></div>
+            <p class="hint" id="ds-langs-hint">The language it was made in is ticked. Tick any others it should speak.</p>
+          </fieldset>
+          <p class="form-error" id="ds-save-error" role="alert"></p>
+          <div class="step-actions">
+            <button type="submit" class="btn btn-primary" id="ds-save" disabled>Save voice</button>
+          </div>
+        </form>
+        <div class="ds-saved" id="ds-saved" hidden>
+          <p class="rec-status ok" id="ds-saved-text"></p>
+          <a class="btn" id="ds-library" href="#/library">Open Voice Library</a>
+        </div>
+      </section>
+      <p class="screen-note">Designed voices are synthetic: they aren’t anyone’s real voice. Everything runs on this Mac.</p>
+    </section>
+
+    <section id="screen-dub" class="screen" aria-labelledby="h-dub" hidden>
+      <header class="screen-head">
+        <div>
+          <h1 id="h-dub" tabindex="-1">Dub</h1>
+          <p class="lede">Drop a video or audio file of people speaking and pick a language. Voice Studio translates what they say and gives each speaker new speech in their own voice, over the original background sound.</p>
+        </div>
+        <a class="btn" id="du-new" href="#/dub" hidden>Dub another file</a>
+      </header>
+      <div id="du-notice" class="tool-notice" role="status"></div>
+      <div id="du-banner"></div>
+
+      <form id="du-form" class="panel tool-form" novalidate>
+        <div class="field">
+          <label for="du-file">Video or audio file</label>
+          <div class="drop">
+            <input id="du-file" type="file" accept="audio/*,video/*" aria-describedby="du-file-hint">
+            <span class="drop-text" aria-hidden="true"><strong>Choose a file</strong> or drop it here</span>
+            <span class="drop-file" id="du-file-name"></span>
+          </div>
+          <p class="hint" id="du-file-hint">MP4, MOV, MP3, WAV, M4A and most other formats, up to 60 minutes and 4 GB. A video comes back as an MP4 with the new speech.</p>
+        </div>
+        <div class="tool-row settings">
+          <div class="field">
+            <label for="du-target">Translate into</label>
+            <select id="du-target" aria-describedby="du-target-hint"><option value="">Choose a language</option></select>
+            <p class="hint" id="du-target-hint" hidden></p>
+          </div>
+          <div class="field">
+            <label for="du-spoken">Spoken language</label>
+            <select id="du-spoken"><option value="">Detect automatically</option></select>
+          </div>
+        </div>
+        <div class="field">
+          <label class="check"><input type="checkbox" id="du-check" checked aria-describedby="du-check-hint">Let me check the translation before speech is made</label>
+          <p class="hint" id="du-check-hint">Correct the translation, rename the speakers and change their voices first.</p>
+        </div>
+        <label class="consent">
+          <input type="checkbox" id="du-consent">
+          <span>I have the right to re-voice the people in this file.</span>
+        </label>
+        <div class="tool-row">
+          <button type="submit" class="btn btn-primary" id="du-go" aria-describedby="du-notice" disabled>Dub</button>
+          <p class="estimate" id="du-estimate"></p>
+          <div class="run" id="du-upload" hidden>
+            <span class="run-message" id="du-upload-message" role="status"></span>
+            <div class="progress" id="du-upload-bar" role="progressbar" aria-label="Uploading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="progress-track"><div class="progress-fill"></div></div>
+              <span class="progress-pct"></span>
+            </div>
+            <button type="button" class="btn" id="du-upload-cancel">Cancel</button>
+          </div>
+        </div>
+        <p class="hint" id="du-long" hidden>Long files take hours and need a Mac with 16 GB of memory.</p>
+        <p class="form-error" id="du-error" role="alert"></p>
+      </form>
+
+      <section class="history" id="du-recent" aria-labelledby="h-du-recent" hidden>
+        <header class="history-head">
+          <h2 id="h-du-recent" tabindex="-1">Recent dubs</h2>
+        </header>
+        <ol class="history-list" id="du-list" aria-labelledby="h-du-recent"></ol>
+        <p class="hint">Kept on this Mac for 7 days, then moved to the Trash.</p>
+      </section>
+
+      <section id="du-job" class="panel tool-form" aria-labelledby="h-du-job" hidden>
+        <div>
+          <h2 class="panel-title" id="h-du-job" tabindex="-1"></h2>
+          <p class="transcript-meta" id="du-job-meta"></p>
+        </div>
+        <ol class="steps" id="du-stages" aria-label="Stages">
+          <li data-stage="decode"><span class="step-mark" aria-hidden="true"></span>Reading the file</li>
+          <li data-stage="separate"><span class="step-mark" aria-hidden="true"></span>Separating voices from the background</li>
+          <li data-stage="speakers"><span class="step-mark" aria-hidden="true"></span>Finding the speakers</li>
+          <li data-stage="transcribe"><span class="step-mark" aria-hidden="true"></span>Transcribing</li>
+          <li data-stage="voices"><span class="step-mark" aria-hidden="true"></span>Copying each speaker’s voice</li>
+          <li data-stage="translate"><span class="step-mark" aria-hidden="true"></span>Translating</li>
+          <li data-stage="review"><span class="step-mark" aria-hidden="true"></span>Checking the translation</li>
+          <li data-stage="speak"><span class="step-mark" aria-hidden="true"></span>Making the new speech</li>
+          <li data-stage="mix"><span class="step-mark" aria-hidden="true"></span>Mixing</li>
+        </ol>
+        <div class="vc-run">
+          <p class="vc-stage" id="du-message" role="status"></p>
+          <div class="run" id="du-run">
+            <div class="progress" id="du-progress" role="progressbar" aria-label="Dubbing" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="progress-track"><div class="progress-fill"></div></div>
+              <span class="progress-pct"></span>
+            </div>
+            <button type="button" class="btn" id="du-cancel">Cancel</button>
+          </div>
+          <div class="run" id="du-stop" hidden>
+            <button type="button" class="btn btn-primary" id="du-resume">Resume</button>
+          </div>
+        </div>
+        <p class="form-error" id="du-job-error" role="alert"></p>
+      </section>
+
+      <section id="du-result" class="panel tool-form" aria-labelledby="h-du-result" hidden>
+        <div>
+          <h2 class="panel-title" id="h-du-result" tabindex="-1"></h2>
+          <p class="transcript-meta" id="du-meta"></p>
+        </div>
+        <video id="du-video" class="du-video" controls preload="metadata" aria-label="Dubbed video" hidden></video>
+        <div class="ab">
+          <span class="ab-label" id="du-audio-label">Dubbed</span>
+          <audio id="du-audio" controls preload="metadata" aria-labelledby="du-audio-label"></audio>
+          <span class="ab-label" id="du-original-label">Original audio</span>
+          <audio id="du-original" controls preload="metadata" aria-labelledby="du-original-label"></audio>
+        </div>
+        <div class="notice" id="du-stale" hidden>
+          <p>You changed lines since this dub was made.</p>
+          <button type="button" class="btn" id="du-stale-speak">Generate speech</button>
+        </div>
+        <div class="notice" id="du-overruns" hidden>
+          <p id="du-overruns-text"></p>
+          <button type="button" class="btn" id="du-check-lines">Check these lines</button>
+        </div>
+        <ul class="an-warnings" id="du-warnings"></ul>
+        <p class="form-error" id="du-result-error" role="alert"></p>
+        <div class="transcript-actions">
+          <div class="export" role="group" aria-labelledby="du-export-label">
+            <span class="export-label" id="du-export-label">Export</span>
+            <a class="btn" data-du="mp4" download aria-label="Export MP4">MP4</a>
+            <a class="btn" data-du="wav" download aria-label="Export WAV">WAV</a>
+            <a class="btn" data-du="mp3" download aria-label="Export MP3">MP3</a>
+            <a class="btn" data-du="m4a" download aria-label="Export M4A">M4A</a>
+            <a class="btn" data-du="srt" download aria-label="Export subtitles as SRT">SRT</a>
+            <a class="btn" data-du="vtt" download aria-label="Export subtitles as VTT">VTT</a>
+          </div>
+          <p class="hint export-note">Exported audio and video say they are AI-generated in their details.</p>
+        </div>
+        <div class="step-actions">
+          <button type="button" class="btn" id="du-edit">Edit lines</button>
+        </div>
+      </section>
+
+      <section id="du-review" class="panel an-panel du-review" aria-labelledby="h-du-review" hidden>
+        <div>
+          <h2 class="panel-title" id="h-du-review" tabindex="-1">Check the translation</h2>
+          <p class="an-lede">Correct any line, rename the speakers and choose their voices. Changes are saved as you type; the speech is made when you press Generate speech.</p>
+        </div>
+        <section class="du-block" aria-labelledby="h-du-speakers">
+          <h3 class="an-sub" id="h-du-speakers">Speakers</h3>
+          <ul class="du-speakers" id="du-speakers"></ul>
+        </section>
+        <section class="du-block" aria-labelledby="h-du-lines">
+          <div class="du-lines-head">
+            <h3 class="an-sub" id="h-du-lines">Lines</h3>
+            <label class="check"><input type="checkbox" id="du-only"><span id="du-only-label">Only lines to check</span></label>
+          </div>
+          <div class="du-table">
+            <table class="du-lines" aria-labelledby="h-du-lines">
+              <thead>
+                <tr><th scope="col">Time</th><th scope="col">Speaker</th><th scope="col">Original</th><th scope="col">Translation</th><th scope="col"><span class="visually-hidden">New speech</span></th></tr>
+              </thead>
+              <tbody id="du-lines"></tbody>
+            </table>
+          </div>
+          <p class="hint" id="du-none" hidden>No line needs checking.</p>
+        </section>
+        <p class="form-error" id="du-review-error" role="alert"></p>
+        <div class="step-actions">
+          <button type="button" class="btn btn-primary" id="du-speak">Generate speech</button>
+        </div>
+      </section>
+
+      <form id="du-retarget" class="panel tool-form" novalidate hidden>
+        <div class="tool-row">
+          <div class="field">
+            <label for="du-retarget-lang">Dub into another language</label>
+            <select id="du-retarget-lang"></select>
+          </div>
+          <button type="submit" class="btn" id="du-retarget-go">Dub into this language</button>
+        </div>
+        <p class="form-error" id="du-retarget-error" role="alert"></p>
+      </form>
+      <p class="screen-note">Everything stays on this Mac. Only re-voice people who have given you the right to. Every file is marked as AI-generated.</p>
+    </section>
+
+    <section id="screen-soon" class="screen" aria-labelledby="h-soon" hidden>
+      <header class="screen-head">
+        <div>
+          <h1 id="h-soon" tabindex="-1"></h1>
+          <p class="lede" id="soon-what"></p>
+        </div>
+      </header>
+      <div class="soon-panel">
+        <p class="soon-when" id="soon-when"></p>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <template id="voice-card">
+    <li>
+      <article class="card">
+        <div class="card-head">
+          <h2 class="card-name"></h2>
+          <span class="badge"></span>
+        </div>
+        <p class="card-meta"><span class="card-langs"></span><span class="card-dur"></span></p>
+        <div class="wave" aria-hidden="true">
+          <svg class="wave-base" viewBox="0 0 96 32" preserveAspectRatio="none"><path/></svg>
+          <svg class="wave-played" viewBox="0 0 96 32" preserveAspectRatio="none"><path/></svg>
+        </div>
+        <audio controls preload="metadata"></audio>
+        <div class="card-actions">
+          <button type="button" class="btn" data-action="narrate">Use in Narrate</button>
+          <button type="button" class="btn btn-quiet" data-action="rename">Rename</button>
+          <button type="button" class="btn btn-quiet btn-danger" data-action="trash">Move to Trash</button>
+        </div>
+      </article>
+    </li>
+  </template>
+
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <form id="import-form" method="dialog" novalidate>
+      <h2 id="import-title">Import a voice</h2>
+      <p class="dialog-lede">Use 10 to 30 seconds of one person speaking, with little music or noise.</p>
+
+      <div class="field">
+        <label for="import-file">Audio or video file</label>
+        <div class="drop">
+          <input id="import-file" name="file" type="file" accept="audio/*,video/*" aria-describedby="import-file-hint">
+          <span class="drop-text" aria-hidden="true"><strong>Choose a file</strong> or drop it here</span>
+          <span class="drop-file" id="import-file-name"></span>
+        </div>
+        <p class="hint" id="import-file-hint">MP3, WAV, M4A, MP4, MOV and most other formats, up to 500 MB.</p>
+      </div>
+
+      <div class="field">
+        <label for="import-name">Name</label>
+        <input id="import-name" name="name" type="text" maxlength="100" autocomplete="off" spellcheck="false">
+      </div>
+
+      <fieldset class="field">
+        <legend>Languages <span class="optional">optional</span></legend>
+        <div class="langs" id="import-langs"></div>
+      </fieldset>
+
+      <label class="consent">
+        <input type="checkbox" id="import-consent" required>
+        <span>I am this person, or I have their permission to clone their voice.</span>
+      </label>
+
+      <p class="form-error" id="import-error" role="alert"></p>
+      <p class="visually-hidden" id="import-status" role="status"></p>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="import-save" disabled>Save voice</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="rename-dialog" aria-labelledby="rename-title">
+    <form id="rename-form" method="dialog" novalidate>
+      <h2 id="rename-title">Rename voice</h2>
+      <div class="field">
+        <label for="rename-name">Name</label>
+        <input id="rename-name" type="text" maxlength="100" autocomplete="off" spellcheck="false" required>
+      </div>
+      <p class="form-error" id="rename-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="trash-dialog" aria-labelledby="trash-title" aria-describedby="trash-desc">
+    <form id="trash-form" method="dialog">
+      <h2 id="trash-title"></h2>
+      <p id="trash-desc" class="dialog-lede">It leaves the library. You can put it back from the Trash in Finder.</p>
+      <p class="form-error" id="trash-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn" data-close autofocus>Keep voice</button>
+        <button type="submit" class="btn btn-danger-solid">Move to Trash</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-desc">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-desc" class="dialog-lede"></p>
+      <div class="dialog-actions">
+        <button type="submit" class="btn" value="keep" id="confirm-keep" autofocus></button>
+        <button type="submit" class="btn btn-danger-solid" value="go" id="confirm-go"></button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
