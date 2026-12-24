@@ -2500,7 +2500,7 @@ function vcRunning(a) {
   if (stopping) vc.cancel.setAttribute('aria-disabled', 'true'); else vc.cancel.removeAttribute('aria-disabled');
 }
 
-// The engine stops before the next chunk (about 5 s of audio); the next poll sees "cancelled".
+// The engine stops before the next chunk (at most 15 s of audio, changer.CHUNK_S); the next poll sees "cancelled".
 vc.cancel.addEventListener('click', async () => {
   if (vc.cancel.getAttribute('aria-disabled') === 'true' || !vcId || !vcData) return;
   const id = vcCancelling = vcId;
@@ -2931,8 +2931,9 @@ let duSaving = Promise.resolve(true); // dub.edit calls, one at a time; resolves
 
 const duLabel = (l) => l.name + (l.backend === 'torch' ? ' (slower, higher quality)' : '') + (l.quality === 'limited' ? ' (limited quality)' : '');
 const duName = (code) => duLangs.get(code)?.name || langName(code);
-// Provisional, from measured speeds: separation, transcription and mixing, then translation and speech (slower on torch)
-const duSeconds = (d, target) => d * (1.7 + (duLangs.get(target)?.backend === 'torch' ? 4.6 : 1.0)) + 30;
+// From measured speeds: separation, transcription and mixing (1.7), translation (1.0: the translator alone takes about
+// as long as the audio, check batch 2), then speech (slower on torch)
+const duSeconds = (d, target) => d * (2.7 + (duLangs.get(target)?.backend === 'torch' ? 4.6 : 1.0)) + 30;
 
 async function duEnter(id, fromElsewhere) {
   if (!id && duId && fromElsewhere) { history.replaceState(null, '', `#/dub/${duId}`); id = duId; } // back from another tool
@@ -2975,8 +2976,10 @@ function duValidate() {
   const need = !all.length ? '' : core.length || all.some((id) => id !== 'chatterbox-multilingual')
     ? `Dub needs ${names} on this Mac. Download ${all.length > 1 ? 'them' : 'it'} once in Models; after that it works offline.${translator ? ` The translator is a ${bytes(translator.approx_bytes)} download.` : ''}`
     : `${l.name} needs ${names} on this Mac. Download it once in Models, or choose another language.`;
-  du.targetHint.textContent = !l ? '' : l.backend === 'torch' ? `${l.name} uses the slower, higher-quality engine.`
-    : l.quality === 'limited' ? `${l.name} speech is of limited quality: some words may be hard to follow.` : '';
+  du.targetHint.textContent = !l ? '' : [l.backend === 'torch' ? `${l.name} uses the slower, higher-quality engine.`
+    : l.quality === 'limited' ? `${l.name} speech is of limited quality: some words may be hard to follow.` : '',
+  l.translation === 'limited' ? `Translations into ${l.name} are often wrong, so check each line before speech is made.` : '']
+    .filter(Boolean).join(' ');
   du.targetHint.hidden = !du.targetHint.textContent;
   const f = duFile?.file, secs = duFile?.seconds || 0;
   const problem = !f ? '' : f.size > MAX_ANALYZE ? DU_PLAIN.file_too_large : secs > DU_MAX_S ? DU_PLAIN.too_long

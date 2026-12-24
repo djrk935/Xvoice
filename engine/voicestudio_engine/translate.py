@@ -18,14 +18,11 @@ MAX_NEW_TOKENS = 256
 REPETITION_PENALTY = 1.05
 
 
-def prompt(text, target, context=""):
-    """The model card's prompts: with the neighbouring lines' original text as background, or the plain one."""
-    name = tts.LANGUAGES[target]
-    if context.strip():
-        return (f"[Background Information]\n{context}\nPlease translate the following text into {name}, taking the "
-                f"provided background information into consideration.\n[Source Text]\n{text}")
-    return (f"Translate the following text into {name}. Note that you should only output the translated result "
-            f"without any additional explanation:\n\n{text}")
+def prompt(text, target):
+    """The model card's plain prompt. Not its background template: given the neighbouring lines as background, the
+    model translated a neighbour instead of the line in 7 of 140 dub lines (check batch 2)."""
+    return (f"Translate the following text into {tts.LANGUAGES[target]}. Note that you should only output the "
+            f"translated result without any additional explanation:\n\n{text}")
 
 
 def _load():
@@ -49,7 +46,8 @@ def _greedy(model, input_ids):
     cache, seen, out = DynamicCache(), set(input_ids[0].tolist()), []
     step = input_ids.to(model.device)
     for _ in range(MAX_NEW_TOKENS):
-        scores = model(input_ids=step, past_key_values=cache, use_cache=True).logits[0, -1].float().cpu()
+        # `cache`, not past_key_values: that name is gone in transformers 5.40
+        scores = model(input_ids=step, cache=cache, use_cache=True).logits[0, -1].float().cpu()
         idx = torch.tensor(sorted(seen))
         s = scores[idx]
         scores[idx] = torch.where(s > 0, s / REPETITION_PENALTY, s * REPETITION_PENALTY)
@@ -64,13 +62,13 @@ def _greedy(model, input_ids):
 
 @contextlib.contextmanager
 def session():
-    """tr(text, target, context="") -> the translation into `target` (a tts.LANGUAGES code), greedy. The model is in
-    memory for the block only: dropped on the way out (also after an error) and MPS's cache emptied, so the next
-    model (Chatterbox) finds the memory given back."""
+    """tr(text, target) -> the translation into `target` (a tts.LANGUAGES code), greedy. The model is in memory for
+    the block only: dropped on the way out (also after an error) and MPS's cache emptied, so the next model
+    (Chatterbox) finds the memory given back."""
     tokenizer, model = _load()
 
-    def tr(text, target, context=""):
-        ids = tokenizer.apply_chat_template([{"role": "user", "content": prompt(text, target, context)}],
+    def tr(text, target):
+        ids = tokenizer.apply_chat_template([{"role": "user", "content": prompt(text, target)}],
                                             add_generation_prompt=True, return_tensors="pt", return_dict=True)
         return tokenizer.decode(_greedy(model, ids["input_ids"]), skip_special_tokens=True).strip()
     try:

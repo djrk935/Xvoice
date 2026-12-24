@@ -173,12 +173,13 @@ def _stretch(y, rate, factor, cancelled):
 
 
 def _mark(y, rate):
-    """Perth's watermark on a take the fit stretched: stretching may weaken the one synthesis gave it."""
+    """Perth's watermark again, on every take before the mix: marked once (at synthesis), a take under the
+    background lost its mark, and stretching may weaken it too (check batch 2)."""
     global _perth
     if _perth is None:
         import perth
         _perth = perth.PerthImplicitWatermarker()
-    return np.asarray(_perth.apply_watermark(y, sample_rate=rate), np.float32)
+    return tts.mark(_perth, y, rate)
 
 
 # --- mixing -------------------------------------------------------------------------------------------------------
@@ -536,10 +537,7 @@ def _translate(folder, state, progress, cancelled):
             if line.get("translation") is not None:
                 continue
             progress(i / len(lines))
-            context = " ".join(l["text"] for l in lines[max(0, i - 1):i] + lines[i + 1:i + 2])
-            out = tr(line["text"], target, context)
-            if _bad(out, line["text"]):  # the background may have led it astray
-                out = tr(line["text"], target, "")
+            out = tr(line["text"], target)  # alone: given its neighbours, the model sometimes translated them instead
             failed = _bad(out, line["text"])
             _change_lines(folder, {line["n"]: {"translation": "" if failed else out, "failed": failed}})
 
@@ -604,8 +602,9 @@ def _mixdown(folder, state, progress, cancelled):
         for i, ((line, _), p) in enumerate(zip(taken, placed)):
             progress(i / len(taken))
             y = take(line)
-            if p["rate"] > 1:  # stretching may weaken the mark synthesis gave it
-                y = _mark(_stretch(y, R24, p["rate"], cancelled), R24)
+            if p["rate"] > 1:
+                y = _stretch(y, R24, p["rate"], cancelled)
+            y = _mark(y, R24)
             y = resample_poly(y, 147, 80).astype(np.float32)  # 24 -> 44.1 kHz
             a = round(p["at"] * R44)
             if a + len(y) > len(voices):  # an overrun at the end: the dub runs longer than the file

@@ -19,16 +19,11 @@ def test_the_manifest_pins_the_translator():
     assert len(spec.allow_patterns) == 8 and set(spec.allow_patterns) == FILES and spec.extras == ()
 
 
-def test_prompt_with_context_is_the_background_template():
-    assert translate.prompt("Hello there.", "es", "Hi. Bye.") == (
-        "[Background Information]\nHi. Bye.\nPlease translate the following text into Spanish, taking the provided "
-        "background information into consideration.\n[Source Text]\nHello there.")
-
-
-def test_prompt_without_context_is_the_plain_template():
-    plain = ("Translate the following text into Spanish. Note that you should only output the translated result "
-             "without any additional explanation:\n\nHello there.")
-    assert translate.prompt("Hello there.", "es") == translate.prompt("Hello there.", "es", " \n") == plain
+def test_the_prompt_is_the_model_cards_plain_one():
+    # Not its background template: given the neighbouring lines, the model sometimes translates them instead
+    assert translate.prompt("Hello there.", "es") == (
+        "Translate the following text into Spanish. Note that you should only output the translated result "
+        "without any additional explanation:\n\nHello there.")
 
 
 def test_norwegian_is_named_norwegian():
@@ -68,8 +63,8 @@ class Model:
         self.generation_config = types.SimpleNamespace(eos_token_id=eos)
         self.scores = scores  # an explicit last-position row per call instead of the script
 
-    def __call__(self, input_ids, past_key_values, use_cache):
-        self.calls.append((input_ids.tolist(), past_key_values, use_cache))
+    def __call__(self, input_ids, cache, use_cache):  # `cache`: past_key_values is gone in transformers 5.40
+        self.calls.append((input_ids.tolist(), cache, use_cache))
         logits = torch.zeros(1, input_ids.shape[1], 10)
         if self.scores is not None:
             logits[0, -1] = torch.tensor(self.scores.pop(0))
@@ -97,10 +92,10 @@ def loaded(monkeypatch):
 
 def test_session_generates_greedily_and_returns_only_the_new_text(loaded):
     with translate.session() as tr:
-        assert tr("Hello there.", "es", "Hi.") == "t7 t8"  # no prompt token, no surrounding whitespace
+        assert tr("Hello there.", "es") == "t7 t8"  # no prompt token, no surrounding whitespace
     (tok_calls, model_calls) = loaded.last
     (messages, kw), = tok_calls
-    assert messages == [{"role": "user", "content": translate.prompt("Hello there.", "es", "Hi.")}]
+    assert messages == [{"role": "user", "content": translate.prompt("Hello there.", "es")}]
     assert kw == {"add_generation_prompt": True, "return_tensors": "pt", "return_dict": True}
     # The prompt once, then each new token alone, all on one KV cache: no generate() (see _greedy)
     assert [ids for ids, _, _ in model_calls] == [[[1, 2, 3]], [[7]], [[8]]]

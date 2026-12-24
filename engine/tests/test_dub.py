@@ -345,7 +345,7 @@ class Fakes:
         self.calls = {"kim": 0, "window": 0, "diarize": 0, "transcribe": 0, "session": 0, "translate": 0, "speak": 0}
         self.on, self.gates, self.language, self.segments = {}, [], "en", turn_segments()
         self.translated, self.spoken, self.marks = [], [], []
-        self.translation = lambda text, target, context: "ES:" + text
+        self.translation = lambda text, target: "ES:" + text
 
     def use(self, name):
         self.calls[name] += 1
@@ -394,10 +394,10 @@ class Fakes:
     def session(self):
         self.calls["session"] += 1
 
-        def tr(text, target, context=""):
+        def tr(text, target):
             self.use("translate")
-            self.translated.append((text, target, context))
-            return self.translation(text, target, context)
+            self.translated.append((text, target))
+            return self.translation(text, target)
         yield tr
 
     def synthesize(self, text, language, reference_wav, expressiveness=0.5, cancelled=None, waiting=None,
@@ -521,7 +521,8 @@ def test_an_audio_dub_runs_every_stage_and_returns_stereo_audio_of_the_source_le
     assert all(l["spoken"] and l["skipped"] is None and l["flag"] is None for l in lines)
     sped = [l for l in lines if l["rate"] > 1]
     assert sped and {l["fit"] for l in sped} <= {"stretched", "early", "over", "late"}
-    assert len(fakes.marks) == len(sped) and all(rate == R24 for _, rate in fakes.marks)
+    # every take is marked again before the mix: marked once, a take under the background loses the mark
+    assert len(fakes.marks) == len(lines) and all(rate == R24 for _, rate in fakes.marks)
     assert {l["fit"] for l in lines if l["rate"] == 1} == {"fit"}
     assert not (folder / "source").exists() and not list(folder.glob("*.part.*"))
     assert fakes.calls["kim"] == fakes.calls["diarize"] == fakes.calls["transcribe"] == fakes.calls["session"] == 1
@@ -727,7 +728,7 @@ def test_changing_a_speakers_voice_respeaks_their_lines_only(done, fakes):
 
 def test_retarget_keeps_the_transcript_and_voices_and_translates_again(done, fakes):
     folder, jid = done
-    fakes.translation = lambda text, target, context: f"{target.upper()}:{text}"
+    fakes.translation = lambda text, target: f"{target.upper()}:{text}"
     assert result("dub.retarget", id=jid, target="fr") == {}
     d = finished(jid)
     assert (d["status"], d["target"]) == ("done", "fr")
@@ -832,23 +833,21 @@ def test_a_library_voice_deleted_before_speaking_ends_not_found_and_speak_can_re
     assert {r for t, _, r, _ in fakes.spoken} == {folder / "ref-1.wav"} and all(l["spoken"] for l in lines)
 
 
-def test_an_empty_translation_drops_the_line_and_a_failed_one_is_flagged(dirs, fakes):
+def test_each_line_is_translated_alone_and_an_empty_or_runaway_translation_is_flagged(dirs, fakes):
     texts = [s["text"] for s in fakes.segments]
-    fakes.translation = lambda text, target, context: (
-        "" if text == texts[1] else "x" * 500 if text == texts[2] and context else "ES:" + text)
+    fakes.translation = lambda text, target: "" if text == texts[1] else "x" * 500 if text == texts[2] else "ES:" + text
     folder, jid = start(dirs, review=True)
     finished(jid)
     lines = result("dub.lines", id=jid)
-    assert [(l["translation"], l["failed"], l["flag"]) for l in lines[1:3]] == [("", True, "empty"),
-                                                                               ("ES:" + texts[2], False, None)]
-    assert [c for t, _, c in fakes.translated if t == texts[2]] == [f"{texts[1]} {texts[3]}", ""]  # tried again bare
+    assert [(l["translation"], l["failed"], l["flag"]) for l in lines[1:3]] == [("", True, "empty")] * 2
+    assert fakes.translated == [(l["text"], "es") for l in lines]  # once each, with no neighbours to stray into
     result("dub.edit", id=jid, lines=[{"n": 4, "translation": "   "}])
     result("dub.speak", id=jid)
     assert finished(jid)["status"] == "done"
     lines = result("dub.lines", id=jid)
-    assert [(l["n"], l["skipped"], l["spoken"], l["fit"]) for l in lines if l["n"] in (2, 4)] == [
-        (2, "empty", False, None), (4, "empty", False, None)]
-    assert not (folder / "line-2.wav").exists() and len(fakes.spoken) == len(lines) - 2
+    assert [(l["n"], l["skipped"], l["spoken"], l["fit"]) for l in lines if l["n"] in (2, 3, 4)] == [
+        (2, "empty", False, None), (3, "empty", False, None), (4, "empty", False, None)]
+    assert not (folder / "line-2.wav").exists() and len(fakes.spoken) == len(lines) - 3
 
 
 def test_an_unspeakable_line_is_skipped_with_a_warning(dirs, fakes, monkeypatch):

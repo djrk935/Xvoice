@@ -769,6 +769,18 @@ def test_main_trashes_old_conversions(monkeypatch, tmp_path):
     assert called == [1]
 
 
+def test_the_watermark_cannot_take_the_peak_over_the_ceiling(dirs, fakes, monkeypatch):
+    def mark(y):  # a mark that moves one sample up to full scale
+        y = y.copy()
+        y[len(y) // 2] = 1.0
+        return y
+    monkeypatch.setattr(changer, "_mark", mark)
+    cid = start(dirs)
+    assert finished(cid)["status"] == "done"
+    y = sf.read(str(folder_of(dirs, cid) / "out.wav"), dtype="float32")[0]
+    assert np.abs(y).max() <= 10 ** (changer.PEAK_DBFS / 20) + 1 / 32768
+
+
 # --- the real models (opt-in: VS_TEST_MODELS_DIR) ----------------------------------------------------------------
 
 TAKE = ("Good morning, and thank you for coming in so early today. I want to walk you through the plan for the new "

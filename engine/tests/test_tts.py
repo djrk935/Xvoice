@@ -1,10 +1,10 @@
-import json, os, re, shutil, subprocess, sys, threading, time, unicodedata, wave, weakref
+import json, os, re, shutil, subprocess, sys, threading, time, types, unicodedata, wave, weakref
 from pathlib import Path
 import numpy as np
 import pytest
 
 from test_stt import ENGLISH
-from voicestudio_engine import changer, design, rpc, stt, tts
+from voicestudio_engine import changer, design, dub, rpc, stt, tts
 from voicestudio_engine.rpc import RpcError
 
 DOCS = Path(__file__).resolve().parents[2] / "docs"
@@ -101,10 +101,13 @@ def test_languages_rpc(installed):
     langs = {l["code"]: l for l in out[0]["result"]}
     assert [l["name"] for l in out[0]["result"]] == sorted(tts.LANGUAGES.values())
     assert langs["en"] == {"code": "en", "name": "English", "backend": "mlx", "models": tts.required_models("en"),
-                           "installed": True, "seconds_per_char": tts.SECONDS_PER_CHAR["mlx"], "quality": "good"}
+                           "installed": True, "seconds_per_char": tts.SECONDS_PER_CHAR["mlx"], "quality": "good",
+                           "translation": "good"}
     assert langs["sw"]["backend"] == "torch" and langs["sw"]["installed"] is False
     assert langs["sw"]["seconds_per_char"] == tts.SECONDS_PER_CHAR["torch"] > tts.SECONDS_PER_CHAR["mlx"] > 0
     assert langs["he"]["quality"] == "limited"
+    # Dub's translator into Swahili changed the meaning of 8 of 20 lines (check batch 2): the page warns of it
+    assert {c for c, l in langs.items() if l["translation"] == "limited"} == {"sw"}
 
 
 # --- split_text ----------------------------------------------------------------------
@@ -480,6 +483,28 @@ def test_studio_default_asset():
         assert 8 <= w.getnframes() / 24000 <= 12
     assert tts.STUDIO_DEFAULT.stat().st_size < 1_000_000
     assert (tts.STUDIO_DEFAULT.parent / "README.md").exists()
+
+
+def test_every_watermark_runs_with_autograd_off(monkeypatch):
+    """Perth's weights ask for gradients: with autograd on, marking a 10-minute take kept gigabytes."""
+    import torch
+    seen = []
+
+    class Marker:
+        def apply_watermark(self, y, sample_rate):
+            seen.append((sample_rate, torch.is_inference_mode_enabled()))
+            return y
+
+    y = np.ones(10, np.float32)
+    narration = tts._Mlx.__new__(tts._Mlx)  # a narration piece
+    narration.watermarker = Marker()
+    narration.model = types.SimpleNamespace(generate=lambda text, **kw: [types.SimpleNamespace(audio=y)])
+    narration.generate("Hello.", "en", tts.STUDIO_DEFAULT, 0.5)
+    monkeypatch.setattr(tts, "_loaded", narration)  # a conversion marks with the loaded model's watermarker
+    changer._mark(y)
+    monkeypatch.setattr(dub, "_perth", Marker())  # a dub's take
+    dub._mark(y, tts.RATE)
+    assert seen == [(tts.RATE, True)] * 3
 
 
 # --- the real models (opt-in: VS_TEST_MODELS_DIR) ---------------------------------------

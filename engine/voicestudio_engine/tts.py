@@ -30,6 +30,8 @@ ROUTING = {"ar": "mlx", "da": "torch", "de": "mlx", "el": "torch", "en": "mlx", 
            "he": "mlx", "hi": "mlx", "it": "mlx", "ja": "torch", "ko": "mlx", "ms": "torch", "nl": "mlx", "no": "torch",
            "pl": "mlx", "pt": "mlx", "ru": "mlx", "sv": "torch", "sw": "torch", "tr": "mlx", "zh": "mlx"}
 QUALITY_LIMITED = {"he"}  # the routed backend's sweep error is above 0.35 (Hebrew: 0.59 mlx, 0.49 torch)
+# Dub's translator (translate.py) into these: 8 of 20 Swahili lines changed meaning (check batch 2, 6 targets tried)
+TRANSLATION_LIMITED = {"sw"}
 # 2026-12-22, M1 Pro 16 GB, other work running: 3 paragraphs of 124-136 chars, cloned voice, after a warm-up take
 SECONDS_PER_CHAR = {"mlx": 0.09, "torch": 0.44}  # mlx: en 393 chars in 34.7 s; torch: sw 363 chars in 158.5 s
 MLX, TOKENIZER, TORCH = "chatterbox-mlx-v3", "s3tokenizer-v2", "chatterbox-multilingual"
@@ -105,7 +107,8 @@ def _check_language(language):
 def languages(params, emit):
     return [{"code": c, "name": n, "backend": ROUTING[c], "models": required_models(c),
              "installed": all(models._installed(m) for m in required_models(c)),
-             "seconds_per_char": SECONDS_PER_CHAR[ROUTING[c]], "quality": "limited" if c in QUALITY_LIMITED else "good"}
+             "seconds_per_char": SECONDS_PER_CHAR[ROUTING[c]], "quality": "limited" if c in QUALITY_LIMITED else "good",
+             "translation": "limited" if c in TRANSLATION_LIMITED else "good"}
             for c, n in sorted(LANGUAGES.items(), key=lambda kv: kv[1])]
 
 
@@ -127,6 +130,14 @@ def _local_only(*patches):
         for target, name, value in ((spacy_pkuseg, "pkuseg", local), *patches):
             stack.enter_context(mock.patch.object(target, name, value))
         yield
+
+
+def mark(watermarker, y, rate=RATE):
+    """Perth's watermark on y, with autograd off: Perth's weights ask for gradients, and marking a 10-minute take
+    with autograd on kept about 2 GB more at its peak (check batch 2). Narrate, the Voice Changer and Dub mark here."""
+    import torch  # perth has imported it already
+    with torch.inference_mode():
+        return np.asarray(watermarker.apply_watermark(y, sample_rate=rate), np.float32)
 
 
 class _Mlx:
@@ -154,7 +165,7 @@ class _Mlx:
         parts = self.model.generate(text, ref_audio=str(reference), lang_code=language, exaggeration=exaggeration,
                                     repetition_penalty=1.2, verbose=False)
         audio = np.concatenate([np.asarray(p.audio, np.float32).reshape(-1) for p in parts])
-        return np.asarray(self.watermarker.apply_watermark(audio, sample_rate=RATE), np.float32)
+        return mark(self.watermarker, audio)
 
 
 class _Torch:
