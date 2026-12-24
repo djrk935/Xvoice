@@ -73,8 +73,10 @@ The page you use is a small website served by your own Mac. Behind it, a Python 
 flowchart LR
   page["Your browser<br>or the Mac app"] <-->|"your Mac only"| engine["Engine<br>Python and FastAPI"]
   engine --> models["AI models<br>MLX and PyTorch"]
-  engine --> files["Your voices and recordings<br>~/Library/Application Support/VoiceStudio"]
+  engine --> files["Your voices<br>and recordings"]
 ```
+
+Your voices and recordings are kept in `~/Library/Application Support/VoiceStudio`.
 
 ## The models
 
@@ -88,7 +90,7 @@ All of them are open models, downloaded once from the **Models** page.
 | Chatterbox, high quality (optional) | Slower, higher-quality speech for some languages | 3.2 GB | MIT |
 | Kim Mel-RoFormer | Separates voices from music and noise | 0.5 GB | Unclear, see below |
 | Nemotron-3 Diarization | Finds who speaks when | 0.2 GB | OpenMDW 1.1 |
-| CAM++ | Checks that two clips are the same speaker | 0.03 GB | Apache 2.0 |
+| CAM++ | Checks that two clips are the same speaker | 30 MB | Apache 2.0 |
 | Qwen3-TTS VoiceDesign | Voices from a description, in its 10 languages | 3.1 GB | Apache 2.0 |
 | VoxCPM2 | Voices from a description, in the other languages | 3.2 GB | Apache 2.0 |
 | Hy-MT3 1.8B | Translation for Dub | 3.6 GB | Apache 2.0 |
