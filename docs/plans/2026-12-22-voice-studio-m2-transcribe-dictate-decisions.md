@@ -44,7 +44,8 @@ Recorded 2026-12-22 from the build/review workflow. Every decision the builders 
 - `/api/stt`: a WAV whose chunk size runs past the RIFF size raises `RuntimeError` in `wave` and escapes as a bare 500 (server.py:240).
 - An unexpected exception's text — which can contain an absolute path with the macOS user name — is shown verbatim on the page (server.py:214).
 - Ctrl-C waits for an open transcription to finish before the server exits (server.py:222).
-- A cancelled upload logs "ERROR: Exception in ASGI application" (`ClientDisconnect` not caught in `_receive_file`) (server.py:147).
+- A cancelled upload logs "ERROR: Exception in ASGI application" (`ClientDisconnect` not caught in `_receive_file`) (server.py:147). Fixed 2026-12-24: see the M7 check batch results.
+- A made-up segment on the last word's decay is kept when the audio ends within about 0.1 s of that word. A Russian design take, transcribed by a check, came back ending "Продолжение следует..." ("To be continued..."): 3 of its 5.6 frames heard, 3 needed (stt.py:153). Asking 2/3 of the frames heard under 0.5 s would drop it and keep "Sí." (4 of 4.7), but the rule is shared by Transcribe, Dub, Analyze & Clone and dictation: tune it in an stt pass, with no jump at 0.5 s, against the real-model tests.
 
 ## Fixed (critical/important, each with a failing test or browser repro first)
 
