@@ -4,7 +4,7 @@ import Testing
 @testable import VoiceStudioKit
 
 /// Every sleep returns at once and moves time forward by its length.
-private final class TestClock: Clock {
+final class TestClock: Clock {
     struct Instant: InstantProtocol {
         var offset: Duration
         func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
@@ -76,8 +76,8 @@ private let engineCommand = EngineCommand(executable: URL(fileURLWithPath: "/rep
 
 private let vs = ProbeResult.voiceStudio(version: "0.4.0")
 
-/// Waits (in real time) for the supervisor's tasks to get somewhere.
-@MainActor private func until(_ condition: () -> Bool) async -> Bool {
+/// Waits (in real time) for other tasks to get somewhere.
+@MainActor func until(_ condition: () -> Bool) async -> Bool {
     let deadline = Date().addingTimeInterval(5)
     while !condition() && Date() < deadline { try? await Task.sleep(for: .milliseconds(2)) }
     return condition()

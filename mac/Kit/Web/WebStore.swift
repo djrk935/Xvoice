@@ -6,6 +6,8 @@ import WebKit
 @MainActor @Observable public final class WebStore {
     nonisolated static let messageHandler = "voiceStudio"
     nonisolated static let nativeClassScript = "document.documentElement.classList.add('native');"
+    /// `?.`: a page from before Quit's save has no beforeQuit
+    nonisolated static let beforeQuitScript = "await window.\(messageHandler)?.beforeQuit?.()"
 
     @ObservationIgnored public let webView: WKWebView
     /// The tool the page shows; nil until the page first says.
@@ -78,6 +80,15 @@ import WebKit
                                                    arguments: ["text": text], contentWorld: .page)
     }
 
+    /// Quit fires no pagehide: the page saves what was typed, in turn after its other saves, while the engine runs;
+    /// 2 s at most.
+    public func beforeQuit() async {
+        guard pageReady else { return }
+        await waitAtMost(.seconds(2), on: ContinuousClock()) {
+            _ = try? await self.webView.callAsyncJavaScript(Self.beforeQuitScript, contentWorld: .page)
+        }
+    }
+
     func received(_ body: Any) {
         if let tool = WebPolicy.route(body) { route = tool }
     }
@@ -102,4 +113,14 @@ import WebKit
         guard message.frameInfo.isMainFrame else { return }
         store?.received(message.body)
     }
+}
+
+/// Waits for `work`, but never past `limit`: a page's script can't be cancelled, so one that hangs is left running.
+@MainActor func waitAtMost(_ limit: Duration, on clock: any Clock<Duration>,
+                           for work: @escaping @MainActor () async -> Void) async {
+    let (ended, end) = AsyncStream<Void>.makeStream()  // the first finish() ends the wait; a second one does nothing
+    let deadline = Task { try? await clock.sleep(for: limit); end.finish() }
+    Task { await work(); end.finish() }
+    for await _ in ended {}
+    deadline.cancel()
 }

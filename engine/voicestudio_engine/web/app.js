@@ -836,7 +836,7 @@ window.addEventListener('storage', (e) => {
   if (again) ($(again) || $('#h-history')).focus(); // the redraw replaced the focused button
 });
 
-window.voiceStudio = Object.freeze({ rememberDictation });
+window.voiceStudio = Object.freeze({ rememberDictation, beforeQuit });
 
 function saveHistory() {
   try { localStorage.setItem(HISTORY_KEY, JSON.stringify(dictations)); } catch (e) { console.error(e); announce('History couldn’t be saved: the browser’s storage for this page is full.'); }
@@ -3476,6 +3476,9 @@ function duFlush(leaving) {
   return duSaving;
 }
 addEventListener('pagehide', () => duFlush(true)); // a reload or a closed tab within 800 ms of the last key
+// The Mac app's Quit, which fires no pagehide, waits for this before it stops the engine. In turn, so no older save
+// lands after it, and not kept alive: the page stays open, and keepalive refuses a body over 64 KB
+function beforeQuit() { return duFlush(); }
 
 async function duEdit(id, lines, speakers, keepalive) {
   try {

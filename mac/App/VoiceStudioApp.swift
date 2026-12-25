@@ -46,6 +46,7 @@ struct VoiceStudioApp: App {
         guard !quitting else { return .terminateLater }
         quitting = true
         Task {
+            await model.web.beforeQuit()  // first, while the engine is still there to save what the page sends
             await model.engine.stopForQuit()  // an engine started in a terminal keeps running
             sender.reply(toApplicationShouldTerminate: true)
         }
