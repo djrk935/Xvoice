@@ -372,7 +372,7 @@ video#tx-player { max-height: 360px; background: #000; border-radius: var(--r-md
 
 /* Dictate */
 .recorder-top { display: flex; }
-.recorder-main { display: flex; align-items: center; gap: var(--s4); }
+.recorder-main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
 .record {
   display: inline-flex; align-items: center; gap: var(--s3);
   min-height: 64px; padding: 0 var(--s6) 0 var(--s5);
@@ -477,7 +477,7 @@ li[data-status="waiting"] .para-text, li[data-status="stopped"] .para-text { col
 }
 .para-status .spinner { margin: 0 8px; }
 @keyframes spin { to { transform: rotate(1turn); } }
-.export { display: flex; align-items: center; gap: var(--s2); }
+.export { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .export-label { margin-right: var(--s1); font-size: var(--text-sm); font-weight: 600; }
 .export-note { align-self: center; margin-left: auto; }
 .transcript-actions .form-error { flex-basis: 100%; }
@@ -704,6 +704,11 @@ li[data-status="waiting"] .para-text, li[data-status="stopped"] .para-text { col
   .du-who .seg-speaker, .du-orig p { padding-top: 0; }
   .du-orig, .du-trans { grid-column: 1 / -1; }
   .du-dub { grid-column: 3; grid-row: 1; }
+}
+
+/* Design's last message ("The voices are ready…") takes two lines here: kept from the start, the voices never move */
+@media (max-width: 460px) {
+  #ds-message { min-height: 3em; }
 }
 
 @media (prefers-reduced-motion: reduce) {

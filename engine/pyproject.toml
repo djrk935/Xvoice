@@ -17,8 +17,9 @@ dependencies = [
 [tool.uv]
 # chatterbox-tts 0.1.7 pins transformers==5.2.0 and safetensors==0.5.3 and pulls gradio (its demo UI, unused);
 # mlx-audio 0.6.13 needs transformers>=5.14. Both TTS backends load with this set (real-model tests).
+# Below 5.40: chatterbox-tts's T3 (the slower engine) still passes past_key_values, which 5.40 removes.
 override-dependencies = [
-    "transformers>=5.14",
+    "transformers>=5.14,<5.40",
     "safetensors>=0.5.3",
     "gradio; sys_platform == 'never'",
 ]

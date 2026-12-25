@@ -223,6 +223,8 @@ class Jobs:
     def delete(self, jid):
         folder, _ = self.find(jid)
         with self._lock:
+            if not folder.is_dir():  # another delete moved it since find()
+                raise RpcError("not_found", self.not_found)
             if folder.name in self._live:  # its thread moves it once stopped: never while it writes there
                 self._live[folder.name].set()
                 self._doomed.add(folder.name)

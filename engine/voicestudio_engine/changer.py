@@ -166,7 +166,8 @@ def _convert(folder, cancel, job):
         del convert, unlike
         if heard < MIN_SPEECH_S * R24:  # less speech left in the voice than a take may have: noise that got through
             raise _no_speech(job["remove_noise"])
-        y = _level(_mark(_join(outs, cuts, pad, len(x16) * R24 // R16)))  # marked first: the mark moves the peak
+        outs = [_mark(y) for y in outs]  # chunk by chunk: Perth over a whole 10-minute take held about 3 GB more
+        y = _level(_join(outs, cuts, pad, len(x16) * R24 // R16))  # marked first: the mark moves the peak
     tmp = folder / "out.tmp.wav"
     sf.write(str(tmp), np.clip(y, -1, 1), R24, subtype="PCM_16")
     os.replace(tmp, folder / "out.wav")  # a player never reads half a file

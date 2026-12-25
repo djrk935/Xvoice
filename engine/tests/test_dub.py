@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from voicestudio_engine import analyze, dub, jobs, models, narrate, rpc, server, stt, tts
 from voicestudio_engine.rpc import RpcError
 from test_analyze import CONVERSATION, LENGTH, RAW, conversation, pitch_embed
-from test_server import BASE, PORT, SAME, web  # noqa: F401 (fixtures)
+from test_server import BASE, FILE_PART, PORT, SAME, raw_post, web  # noqa: F401 (fixtures)
 
 R44, R24 = 44100, 24000
 X264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]
@@ -84,6 +84,20 @@ def test_a_word_in_no_turn_goes_to_the_nearest_turn():
         (1, 0, 2.0, "one two three four"), (2, 4.0, 7.0, "hm five six seven eight")]
 
 
+def test_a_first_word_stretched_back_over_the_pause_goes_to_the_speaker_who_says_it():
+    # Whisper starts "Not" where "garage?" ends: 0.25 s of it lies in speaker 2's turn, 0.23 s in speaker 1's
+    words = [{"start": 27.78, "end": 28.86, "word": " Not"}, {"start": 28.86, "end": 29.14, "word": " yet."}]
+    segs = [segment(27.46, [" garage?"], step=0.32), {"start": 27.78, "end": 29.14, "text": "Not yet.", "words": words}]
+    lines = dub.lines_from(segs, [[26.22, 28.03, 2], [28.63, 32.01, 1]])
+    assert [(l["speaker"], l["start"], l["text"]) for l in lines] == [(2, 27.46, "garage?"), (1, 27.78, "Not yet.")]
+
+
+def test_a_segment_without_word_times_goes_to_the_speaker_who_says_most_of_it():
+    # one long "word": its last 0.25 s alone lies mostly in the next speaker's turn
+    lines = dub.lines_from([{"start": 0.0, "end": 4.0, "text": "A long thought."}], [[0.0, 3.8, 1], [3.8, 6.0, 2]])
+    assert [(l["speaker"], l["text"]) for l in lines] == [(1, "A long thought.")]
+
+
 def test_no_turns_makes_everyone_speaker_1():
     segs = [segment(0, [" Hello", " there."]), segment(3, [" Bye", " now."])]
     turns, talk = dub._turns({"turns": [], "talk": {}}, segs)
@@ -121,6 +135,12 @@ def test_place_flags_an_overrun_and_pushes_the_next_line():
     assert (b["rate"], b["fit"], b["over_s"]) == (1.25, "late", 0)
     assert b["at"] == pytest.approx(4.05) and b["late_s"] == pytest.approx(2.05)
     assert (c["rate"], c["fit"]) == (1, "fit") and c["at"] == pytest.approx(4.9) and c["late_s"] == pytest.approx(1.9)
+
+
+def test_an_overrun_under_50_ms_is_not_flagged():
+    # the page read 18 ms as "Too long by 0.0 s" and counted it as a line to check
+    a, b = dub._place([0, 5], [(5 - dub.GAP_S + 0.018) * dub.MAX_SPEEDUP, 1], 10)
+    assert a["fit"] == "late" and a["over_s"] == pytest.approx(0.018) and b["late_s"] == pytest.approx(0.018)
 
 
 def test_place_never_overlaps_and_never_exceeds_1_25():
@@ -1018,6 +1038,13 @@ def test_dub_upload_checks_the_query_before_reading_the_body(web, dirs, query, s
     if code == "model_missing":
         assert body["error"]["message"] == "Download Translator (Hy-MT3 1.8B) in Models first."
     assert not (dirs.renders / "dubs").exists() or list((dirs.renders / "dubs").iterdir()) == []
+
+
+def test_a_dub_upload_the_page_cancels_raises_nothing_and_leaves_no_folder(web, dirs):
+    # raised, the disconnect came back as a 500 and uvicorn logged its traceback; an answer to nobody is dropped
+    status = asyncio.run(raw_post(server.create_app(PORT), "/api/dub", FILE_PART + b"x" * 5000,
+                                  content_type="multipart/form-data; boundary=b", query=b"target=es&consent=1"))
+    assert status == 400 and list((dirs.renders / "dubs").iterdir()) == []
 
 
 def test_dub_routes_validate_ids_and_ranges(client, dirs, fakes):

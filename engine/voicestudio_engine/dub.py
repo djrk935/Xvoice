@@ -30,10 +30,12 @@ from .rpc import RpcError, register
 R44, R24 = analyze.R44, tts.RATE
 MAX_S = analyze.MAX_S  # Analyze & Clone's limit
 MIN_LINE_S, MERGE_GAP_S = 1.0, 0.5  # a shorter piece joins its speaker's neighbour this close: fragments read badly
+WORD_TAIL_S = 0.25  # a word's speaker is read from its end: Whisper starts a word early, in the pause before it
 MAX_LINE_S = 12.0  # a translated line stays inside one Chatterbox take (300 English letters, about 14 s)
 REF_MIN_S = 5.0  # the shortest fallback reference: Chatterbox hears its first 6 s (T3) and 10 s (S3Gen)
 GAP_S = 0.05  # silence between two placed lines
 MAX_SPEEDUP = 1.25  # the spec's limit: a line that still doesn't fit is flagged, never truncated
+OVER_MIN_S = 0.05  # a shorter overrun isn't flagged: nobody hears it (nor does the page show lateness under it)
 LEAD_S = 0.3  # how early a line may start, into the silence before it
 DUCK_DB, DUCK_RAMP_S = 4, 0.15  # the background under a placed line: masks what Kim left of the original voice
 BLOCK_S = 30  # the mix reads and writes the stereo files this many seconds at a time
@@ -56,15 +58,18 @@ def _cancelled():
 # --- lines --------------------------------------------------------------------------------------------------------
 
 def lines_from(segments, turns):
-    """The transcript as lines of one speaker each: a word goes to the speaker whose turns overlap it most, a segment
-    is split where its words change speaker, a piece under MIN_LINE_S joins its speaker's neighbour, and one over
-    MAX_LINE_S is split at a sentence end near its middle. [{"n", "start", "end", "speaker", "text"}], n = 1.. in
+    """The transcript as lines of one speaker each: a word goes to the speaker whose turns overlap its end (its last
+    WORD_TAIL_S; all of a segment without word times) most, a segment is split where its words change speaker, a
+    piece under MIN_LINE_S joins its speaker's neighbour, and one over MAX_LINE_S is split at a sentence end near its
+    middle. A line starts where Whisper starts its first word. [{"n", "start", "end", "speaker", "text"}], n = 1.. in
     time order."""
     pieces = []
     for s in segments:
-        # without word times a segment is one word; transcript.clean stripped its text of the space a word starts with
+        # without word times a segment is one word, judged on all of it; transcript.clean stripped its text of the
+        # space a word starts with
         words = s.get("words") or [{"start": s["start"], "end": s["end"], "word": " " + s["text"]}]
-        pieces += [(k, list(run)) for k, run in itertools.groupby(words, key=lambda w: _speaker(w, turns))]
+        tail = WORD_TAIL_S if s.get("words") else math.inf
+        pieces += [(k, list(run)) for k, run in itertools.groupby(words, key=lambda w: _speaker(w, turns, tail))]
     lines = []
     for k, words in _join_short(pieces):
         for part in _split(words):
@@ -73,9 +78,9 @@ def lines_from(segments, turns):
     return lines
 
 
-def _speaker(word, turns):
-    """Whose turns overlap the word most; with none, the speaker of the turn nearest its middle."""
-    k = analyze._owner(word["start"], word["end"], turns)
+def _speaker(word, turns, tail=WORD_TAIL_S):
+    """Whose turns overlap the word's last `tail` seconds most; with none, the speaker of the turn nearest its middle."""
+    k = analyze._owner(max(word["start"], word["end"] - tail), word["end"], turns)
     if k is None:
         mid = (word["start"] + word["end"]) / 2
         k = min(turns, key=lambda t: max(t[0] - mid, mid - t[1], 0))[2]
@@ -129,8 +134,8 @@ def _place(starts, lengths, total):
     file of `total` seconds: [{"at", "rate", "fit", "over_s", "late_s"}]. A line may run up to GAP_S before the next
     line's start; it (1) fits as it is, else (2) is sped up to at most MAX_SPEEDUP, else (3) also starts up to LEAD_S
     early, else (4) starts as early as it may at MAX_SPEEDUP and pushes the next lines later: "over" when its own
-    speech is too long (over_s: what it must lose), "late" when only a line before pushed it. Voices never overlap
-    and nothing is cut: a last line may run past `total`."""
+    speech is OVER_MIN_S or more too long (over_s: what it must lose), "late" when only a line before pushed it or
+    it runs over by less. Voices never overlap and nothing is cut: a last line may run past `total`."""
     out, prev_end = [], -math.inf
     for i, (start, length) in enumerate(zip(starts, lengths)):
         begin = max(start, prev_end + GAP_S)
@@ -144,7 +149,7 @@ def _place(starts, lengths, total):
         elif length / MAX_SPEEDUP <= limit - early:
             at, rate, fit = limit - length / MAX_SPEEDUP, MAX_SPEEDUP, "early"
         else:
-            at, rate, fit = early, MAX_SPEEDUP, "over" if over > 0 else "late"
+            at, rate, fit = early, MAX_SPEEDUP, "over" if over >= OVER_MIN_S else "late"
         prev_end = at + length / rate
         out.append({"at": at, "rate": rate, "fit": fit, "over_s": over, "late_s": max(0.0, at - start)})
     return out

@@ -35,7 +35,8 @@ PASSAGES = {
     "ar": "كان الصباح هادئًا، وقد توقف المطر الخفيف للتو. مشيتُ ببطء على ضفة النهر، أستمع إلى العصافير وخرير الماء. "
           "من الجميل أن نتوقف لحظة كهذه، لنتنفس بعمق ونستمتع بيومنا الجديد ببساطة.",
     "da": "Morgenen var stille, og den lette regn var lige holdt op. Jeg gik langsomt langs åen og lyttede til fuglene "
-          "og lyden af vandet. Det er godt at tage sig et øjeblik som dette, til at trække vejret og bare nyde dagen.",
+          "og til lyden af det rolige, rindende vand. Det er godt at tage sig et øjeblik som dette, til at trække "
+          "vejret dybt, se sig omkring og bare nyde den nye dag.",
     "de": "Der Morgen war still, und der leichte Regen hatte gerade aufgehört. Ich ging langsam am Fluss entlang und "
           "hörte den Vögeln und dem Rauschen des Wassers zu. Es tut gut, sich einen solchen Moment zu nehmen, "
           "durchzuatmen und einfach den Tag zu genießen.",
@@ -61,7 +62,7 @@ PASSAGES = {
     "it": "La mattina era tranquilla e la pioggia leggera era appena cessata. Ho camminato lentamente lungo il fiume, "
           "ascoltando gli uccelli e il rumore dell'acqua. È bello concedersi un momento come questo, per respirare e "
           "godersi semplicemente la giornata.",
-    "ja": "静かな朝で、小雨がちょうど止んだところでした。川沿いをゆっくり歩きながら、鳥の声と水の音に耳を傾けました。"
+    "ja": "静かな朝で、こさめがちょうどやんだところでした。川沿いをゆっくり歩きながら、鳥の声と水の音に耳を傾けました。"
           "こんなふうに少し立ち止まって深呼吸をし、ただ一日を楽しむのは、いいものです。",
     "ko": "조용한 아침이었고, 가랑비가 막 그쳤습니다. 강가를 천천히 걸으며 새소리와 물소리에 귀를 기울였습니다. 이렇게 "
           "잠시 멈춰 서서 숨을 고르고, 그저 하루를 즐기는 것도 참 좋은 일입니다.",

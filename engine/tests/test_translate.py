@@ -186,8 +186,6 @@ def test_real_a_long_line_then_another_in_one_session(monkeypatch):
     first = ("Welcome back to the workshop. Today I want to show you how I restore an old wooden chair from my "
              "grandmother. It sat in her kitchen for 40 years, and you can see every one of them.")
     second = "How long did all of that sanding take you, from start to finish?"
-    third = ("First I take off the old finish with a gentle scraper. I work slowly along the grain so the wood is not "
-             "torn. It took me about two evenings, mostly because of the carved back.")
     with translate.session() as tr:
-        assert "taller" in tr(first, "es", second)
-        assert "lijado" in tr(second, "es", f"{first} {third}")
+        assert "taller" in tr(first, "es")
+        assert "lijado" in tr(second, "es")

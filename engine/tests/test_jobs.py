@@ -176,6 +176,17 @@ def test_a_restart_of_a_job_deleted_since_is_not_found(box):
     assert e.value.code == "not_found" and not box._live
 
 
+def test_a_delete_of_a_job_deleted_since_is_not_found(box, tmp_path, monkeypatch):
+    folder = box.new_folder()
+    box.write(folder, queued(folder))
+    found = box.find(folder.name)
+    box.delete(folder.name)
+    monkeypatch.setattr(box, "find", lambda jid: found)  # a second delete (another window) found it first
+    with pytest.raises(rpc.RpcError) as e:
+        box.delete(folder.name)
+    assert e.value.code == "not_found" and len(list((tmp_path / "trash").iterdir())) == 1
+
+
 def test_server_start_trashes_old_jobs_and_cut_short_uploads_and_clears_stopped_ones(box, tmp_path):
     old, cut, stopped = box.new_folder(), box.new_folder(), box.new_folder()
     (old / "job.json").write_text("{}")

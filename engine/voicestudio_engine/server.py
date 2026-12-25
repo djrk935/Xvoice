@@ -23,6 +23,7 @@ from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
+from starlette.requests import ClientDisconnect
 
 from . import __version__, analyze, changer, clone, design, dub, models, narrate, rpc, stt
 from .rpc import RpcError
@@ -117,8 +118,8 @@ def _ndjson(run, on_close=lambda: None):
 
 async def _receive_file(request, dest, limit=None, too_large="That file is over 500 MB."):
     """Streams a multipart form's `file` part into `dest`; other fields are kept in memory (64 KB each).
-    Returns the text fields, plus the file's own name as "filename", or an error response (400 bad form, 413 over
-    `limit` bytes, MAX_UPLOAD if None)."""
+    Returns the text fields, plus the file's own name as "filename", or an error response (400 bad form or a client
+    gone mid-upload, 413 over `limit` bytes, MAX_UPLOAD if None)."""
     bad = _error("bad_params", "expected a form with a file", 400)
     ctype, opts = parse_options_header(request.headers.get("content-type"))
     if ctype != b"multipart/form-data" or not opts.get(b"boundary"):
@@ -165,7 +166,7 @@ async def _receive_file(request, dest, limit=None, too_large="That file is over 
                     return _error("file_too_large", too_large, 413)
                 parser.write(chunk)
             parser.finalize()
-        except ValueError:
+        except (ValueError, ClientDisconnect):  # raised, a cancelled upload is logged as an error with its traceback
             return bad
     return fields if complete else bad  # no file part, or the body ended inside it
 

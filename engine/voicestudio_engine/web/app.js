@@ -44,10 +44,10 @@ const plain = (e) => PLAIN[e.code] || e.message;
 const bytes = (n) => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(1)} MB`;
 
 // POST /api/rpc answers NDJSON: event lines (progress, or the handler's own), then one {result} or {error} line.
-async function rpc(method, params = {}, onProgress, { onEvent, signal } = {}) {
+async function rpc(method, params = {}, onProgress, { onEvent, signal, keepalive } = {}) {
   let res;
   try {
-    res = await fetch('/api/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method, params }), signal });
+    res = await fetch('/api/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method, params }), signal, keepalive });
   } catch { throw new Failure({ code: 'offline' }); }
   if (!res.ok) throw new Failure((await res.json().catch(() => ({}))).error);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -977,8 +977,8 @@ function voicePicks(ul, name, chosen, onPick) {
     `/api/voices/${encodeURIComponent(v.id)}/audio`)));
 }
 
-function about(s) { // estimates: 5 s steps under a minute, then whole minutes
-  return s < 57.5 ? `${Math.max(5, Math.round(s / 5) * 5)} s` : `${Math.round(s / 60)} min`;
+function about(s) { // estimates: 5 s steps under a minute, whole minutes under 90, then half hours
+  return s < 57.5 ? `${Math.max(5, Math.round(s / 5) * 5)} s` : s < 5370 ? `${Math.round(s / 60)} min` : `${Math.round(s / 1800) / 2} h`;
 }
 
 function nrValidate() {
@@ -1187,7 +1187,11 @@ async function nrCreate() {
   announce('Generating the narration…');
   try {
     const result = await rpc('narrate.create', params, (f, m) => {
-      if (m.startsWith('Waiting')) { nrProgress(m, f); return; }
+      if (m.startsWith('Waiting')) { // paragraph f × n waits for the model; its "paragraph i/n" comes again once it goes on
+        nrProgress(m, f);
+        if (narration) { const i = Math.round(f * narration.paragraphs.length); rowState.set(i, 'waiting'); setRow(i); }
+        return;
+      }
       const [, i, n] = /(\d+)\/(\d+)/.exec(m) || [];
       if (!i || !narration) return;
       nrProgress(`Paragraph ${i} of ${n}`, f);
@@ -2244,6 +2248,7 @@ function vcView(view) { // 'form' (a new take), 'job' (converting) or 'result' (
 }
 
 function vcIdle() {
+  if (vcData) vc.clean.checked = true; // a new take starts with removal on, whatever the conversion shown used
   clearTimeout(vcTimer);
   vcId = vcData = null;
   vcView('form');
@@ -3189,7 +3194,7 @@ function duHideReview() {
   du.review.hidden = true;
 }
 
-const duJobMeta = (a, estimate) => [a.language ? `${langName(a.language)} to ${duName(a.target)}` : `Into ${duName(a.target)}`,
+const duJobMeta = (a, estimate) => [a.language && a.language !== a.target ? `${langName(a.language)} to ${duName(a.target)}` : `Into ${duName(a.target)}`,
   a.duration_s && clock(a.duration_s), estimate && a.duration_s && `About ${about(duSeconds(a.duration_s, a.target))} for this file`].filter(Boolean).join(' · ');
 
 function duRunning(a) {
@@ -3386,7 +3391,7 @@ function duVoice(k, voice) {
 }
 
 function duLineRow(l) {
-  const n = l.n, ta = h('textarea', { id: `du-t-${n}`, rows: 2, maxLength: 1000, lang: duData.target, value: duPending.lines.get(n) ?? l.translation ?? '' });
+  const n = l.n, ta = h('textarea', { id: `du-t-${n}`, rows: 2, maxLength: 1000, value: duPending.lines.get(n) ?? l.translation ?? '' });
   ta.dataset.n = n;
   ta.setAttribute('aria-describedby', `du-flag-${n}`);
   // the engine serves at most 30 s of the original, inside it: a last word's end (16 kHz, to the ms) can pass duration_s
@@ -3410,6 +3415,7 @@ function duFillLine(tr, l) {
   const n = l.n, s = duData.speakers?.find((x) => x.id === l.speaker), ta = $('textarea', tr);
   tr.children[1].replaceChildren(h('span', { className: 'seg-speaker' }, h('span', { className: 'spk-dot' }), s?.name || `Speaker ${l.speaker}`));
   tr.style.setProperty('--spk', spk(l.speaker));
+  ta.lang = duData.target; // a dub into another language keeps its rows
   if (document.activeElement !== ta && !duPending.lines.has(n) && ta.value !== (l.translation ?? '')) ta.value = l.translation ?? '';
   const flag = duFlag(l), p = $('.du-flag', tr);
   p.textContent = flag.text;
@@ -3427,7 +3433,7 @@ function duFlag(l) {
   if (l.flag === 'over') return { check: true, text: `Too long by ${s(l.over_s)} s: the next lines start late. Shorten it.` };
   if (l.flag === 'long') return { check: true, text: `Probably too long for its time (about ${s(l.est_s)} s for ${s(l.room_s)} s).` };
   if (l.skipped === 'unspeakable') return { check: true, text: 'Voice Studio couldn’t speak this line. Change its text.' };
-  return { check: false, text: l.late_s >= 0.05 ? `Starts ${s(l.late_s)} s late` : '' };
+  return { check: false, text: l.spoken && l.late_s >= 0.05 ? `Starts ${s(l.late_s)} s late` : '' }; // of the take it has now
 }
 
 function duLinesFill() {
@@ -3458,20 +3464,22 @@ function duQueue() {
   duSaveTimer = setTimeout(duFlush, 800);
 }
 
-// Sends what was typed (translations and names) in one dub.edit, after any save already on its way.
-function duFlush() {
+// Sends what was typed (translations and names) in one dub.edit, after any save already on its way; as the page goes
+// away (`leaving`), at once and kept alive: a save queued behind another would never start.
+function duFlush(leaving) {
   clearTimeout(duSaveTimer);
   const id = duId, lines = [...duPending.lines].map(([n, translation]) => ({ n, translation }));
   const speakers = [...duPending.names].map(([k, name]) => ({ id: k, name }));
   duPending.lines.clear();
   duPending.names.clear();
-  if (id && (lines.length || speakers.length)) duSaving = duSaving.then(() => duEdit(id, lines, speakers));
+  if (id && (lines.length || speakers.length)) duSaving = leaving ? duEdit(id, lines, speakers, true) : duSaving.then(() => duEdit(id, lines, speakers));
   return duSaving;
 }
+addEventListener('pagehide', () => duFlush(true)); // a reload or a closed tab within 800 ms of the last key
 
-async function duEdit(id, lines, speakers) {
+async function duEdit(id, lines, speakers, keepalive) {
   try {
-    const r = await rpc('dub.edit', { id, ...(lines.length ? { lines } : {}), ...(speakers.length ? { speakers } : {}) });
+    const r = await rpc('dub.edit', { id, ...(lines.length ? { lines } : {}), ...(speakers.length ? { speakers } : {}) }, null, { keepalive });
     if (duId !== id) return true;
     duData.stale = r.stale;
     du.reviewError.textContent = '';

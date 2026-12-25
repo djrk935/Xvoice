@@ -36,7 +36,7 @@ TRANSLATION_LIMITED = {"sw"}
 SECONDS_PER_CHAR = {"mlx": 0.09, "torch": 0.44}  # mlx: en 393 chars in 34.7 s; torch: sw 363 chars in 158.5 s
 MLX, TOKENIZER, TORCH = "chatterbox-mlx-v3", "s3tokenizer-v2", "chatterbox-multilingual"
 DESIGN = {"qwen-design": "qwen3-tts-voicedesign-8bit", "voxcpm": "voxcpm2-8bit"}  # backend kind -> its model
-DESIGN_MAX_S = 60  # the most one design take may run: a take that never ends stops here (the job cuts it to 30 s)
+DESIGN_MAX_S = 32  # a runaway take stops just past the 30 s the job keeps: VoxCPM2 needed over 13 GB to decode 60 s
 RATE = 24000
 MAX_CHUNK = 300  # the most one take is given: 300 English letters' time (~14 s of speech), as _size() counts
 GAP = 0.2  # seconds of silence between the pieces of one text
@@ -134,7 +134,7 @@ def _local_only(*patches):
 
 def mark(watermarker, y, rate=RATE):
     """Perth's watermark on y, with autograd off: Perth's weights ask for gradients, and marking a 10-minute take
-    with autograd on kept about 2 GB more at its peak (check batch 2). Narrate, the Voice Changer and Dub mark here."""
+    with autograd on peaked 1.1 GB higher in the engine (check batch 2). Narrate, the Voice Changer and Dub mark here."""
     import torch  # perth has imported it already
     with torch.inference_mode():
         return np.asarray(watermarker.apply_watermark(y, sample_rate=rate), np.float32)
@@ -225,7 +225,8 @@ class _VoxCpm(_Design):
     def _generate(self, text, instruct, language):  # it hears the language in the text
         # it reads "(description)text": a bracket inside the description would end it early and be spoken
         instruct = " ".join(re.sub(r"[()（）]", " ", instruct).split())
-        # 6.25 tokens a second (4 latents of 640 samples at 16 kHz)
+        # 6.25 tokens a second (4 latents of 640 samples at 16 kHz). It decodes a whole take at once, and a 26-29 s
+        # take peaks near 11.5 GB (M6 check batch): decode in parts if Design makes a 16 GB Mac swap
         return self.model.generate(text=text, instruct=instruct, inference_timesteps=10, cfg_value=2.0,
                                    max_tokens=int(6.25 * DESIGN_MAX_S))
 

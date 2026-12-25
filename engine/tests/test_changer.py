@@ -50,10 +50,10 @@ class Fakes:
     does (1.5 samples per input sample, rounded up to a token) at a tenth of its level (converted speech is quiet);
     chunks in `loud` come back as loud noise, chunks in `garbled` as something unlike the voice, and chunks in `diluted`
     unlike it only as a whole (as a lone word in a long quiet chunk is); `gate` holds chunk `hold_at`. The speaker check
-    keeps what it judged, by chunk. Perth = identity, counted."""
+    keeps what it judged, by chunk. Perth = identity, with the length of each call kept."""
 
     def __init__(self):
-        self.windows, self.chunks, self.marks, self.references = 0, [], 0, []
+        self.windows, self.chunks, self.marks, self.references, self.marked = 0, [], 0, [], []
         self.loud, self.garbled, self.gate, self.hold_at, self.inside = set(), set(), None, 1, threading.Event()
         self.diluted, self.voices, self.judged = set(), [], []
 
@@ -90,6 +90,7 @@ class Fakes:
 
     def mark(self, y):
         self.marks += 1
+        self.marked.append(len(y))
         return y
 
 
@@ -276,7 +277,7 @@ def test_jobs_overlapping_share_one_cache_limit_restored_by_the_last_out():
 
 # --- the job --------------------------------------------------------------------------------------------------
 
-def test_a_conversion_is_the_take_in_the_voice_at_its_length_levelled_and_marked_once(dirs, fakes):
+def test_a_conversion_is_the_take_in_the_voice_at_its_length_levelled_and_marked_chunk_by_chunk(dirs, fakes):
     cid = start(dirs)
     c = finished(cid)
     assert c["status"] == "done", c
@@ -291,7 +292,9 @@ def test_a_conversion_is_the_take_in_the_voice_at_its_length_levelled_and_marked
         assert abs(w.getnframes() - 40 * R24) <= 2
     y = sf.read(str(folder_of(dirs, cid) / "out.wav"), dtype="float32")[0]
     assert analyze._lufs(y, R24) == pytest.approx(-16, abs=0.2)
-    assert len(fakes.chunks) == 3 and fakes.marks == 1 and fakes.references == [tts.STUDIO_DEFAULT]
+    assert len(fakes.chunks) == 3 and fakes.references == [tts.STUDIO_DEFAULT]
+    # each chunk's output marked on its own: Perth over a whole 10-minute take took about 3 GB at the end
+    assert fakes.marked == [-(-n // 640) * 960 for n in fakes.chunks]
     assert fakes.voices == fakes.references and [k for k, _ in fakes.judged] == [0, 1, 2]  # once each, whole:
     assert sum(len(y) for _, y in fakes.judged) == 40 * R24  # speech the gate hears in scraps is judged in context
     assert fakes.windows == 9  # Kim: 8 s windows every 4 s over 40 s

@@ -200,6 +200,17 @@ def test_passages_cover_exactly_the_chatterbox_languages():
     assert set(design.PASSAGES) == set(tts.LANGUAGES)
 
 
+def test_the_japanese_passage_spells_the_words_qwen_misread_in_kana():
+    # Qwen read 止んだ as 死んだ ("died"), とんだ and more, and 小雨 as しょうあめ; 立ち止まって it read right
+    p = design.PASSAGES["ja"]
+    assert "止んだ" not in p and "小雨" not in p and "やんだ" in p and "こさめ" in p
+
+
+def test_the_danish_passage_is_long_enough_for_voxcpm2():
+    # VoxCPM2 reads Danish at 19-22 characters a second: 214 of them took 9.8-11.2 s, and one take was read twice
+    assert tts._size(design.PASSAGES["da"]) >= 260
+
+
 # --- the backends ----------------------------------------------------------------------------------------------
 
 class Recorder:
@@ -221,12 +232,17 @@ def test_the_backends_call_the_models_as_mlx_audio_expects():
     vox.model = Recorder()
     y, rate = vox.generate("Hei.", "warm (a bit raspy), calm（soft）", "fi")
     assert vox.model.kwargs == {"text": "Hei.", "instruct": "warm a bit raspy , calm soft", "inference_timesteps": 10,
-                                "cfg_value": 2.0, "max_tokens": 375}  # 60 s
+                                "cfg_value": 2.0, "max_tokens": 200}  # 32 s
     assert y.dtype == np.float32 and (len(y), rate) == (6, 48000)
     qwen = object.__new__(tts._QwenDesign)
     qwen.model = Recorder()
     qwen.generate("Hallo.", "warm (raspy)", "de")
-    assert qwen.model.kwargs == {"text": "Hallo.", "instruct": "warm (raspy)", "language": "German", "max_tokens": 750}
+    assert qwen.model.kwargs == {"text": "Hallo.", "instruct": "warm (raspy)", "language": "German", "max_tokens": 400}
+
+
+def test_a_take_stops_just_past_the_30_s_a_candidate_keeps():
+    # VoxCPM2 decodes a whole take at once: a 60 s runaway needed over 13 GB
+    assert design.MAX_S < tts.DESIGN_MAX_S <= design.MAX_S + 5
 
 
 @pytest.mark.parametrize("cls, model", [("_QwenDesign", QWEN), ("_VoxCpm", VOX)])
