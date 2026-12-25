@@ -8,7 +8,7 @@ const LANGS = { en: 'English', es: 'Spanish', fr: 'French', de: 'German', pt: 'P
   zh: 'Chinese', ja: 'Japanese', sw: 'Swahili', ar: 'Arabic', hi: 'Hindi' };
 const LANG_NAMES = new Intl.DisplayNames(['en'], { type: 'language' }); // the library's other codes (a designed 'nl')
 const SOURCES = { imported: 'Imported', recorded: 'Recorded', uploaded: 'Uploaded', cloned: 'Cloned', designed: 'Designed' };
-const FEATURES = { stt: 'Speech to text · Transcribe, Dictate, Clone, Analyze & Clone, Dub', tts: 'Speech in any voice · Narrate, Dub',
+const FEATURES = { stt: 'Speech to text · Transcribe, Dictate, Analyze & Clone, Dub', tts: 'Speech in any voice · Narrate, Dub',
   'tts-hq': 'Slower, higher-quality speech for some languages · Narrate, Dub', analyze: 'Voices apart from noise, and who speaks when · Analyze & Clone, Dub',
   design: 'Voices from a description · Design', translate: 'Translation · Dub' };
 const SOON = { // route: [title, milestone, what it will do]
@@ -20,7 +20,6 @@ const PLAIN = {
   file_too_large: 'That file is over 500 MB. Trim it, or export just the audio, and try again.',
   empty_name: 'Give the voice a name.',
   name_too_long: 'Use a name of 100 characters or fewer.',
-  consent_required: 'Confirm you have permission to clone this voice.',
   bad_language: 'One of the chosen languages isn’t supported. Untick it and try again.',
   not_found: 'That voice is no longer in the library.',
   forbidden: 'Voice Studio refused the request. Reload the page and try again.',
@@ -108,7 +107,7 @@ function route(moveFocus) {
   else if (r === 'models') { screen = $('#screen-models'); loadModels(); }
   else if (r === 'transcribe' || r === 'dictate') { screen = $(`#screen-${r}`); checkWhisper(); fillLanguages(); }
   else if (r === 'narrate') { screen = $('#screen-narrate'); nrEnter(); }
-  else if (r === 'clone') { screen = $('#screen-clone'); checkWhisper(); }
+  else if (r === 'clone') screen = $('#screen-clone');
   else if (r === 'analyze') { screen = $('#screen-analyze'); anEnter(arg, from !== 'analyze'); }
   else if (r === 'changer') { screen = $('#screen-changer'); vcEnter(arg, from !== 'changer'); }
   else if (r === 'design') { screen = $('#screen-design'); dsEnter(arg, from !== 'design'); }
@@ -277,7 +276,7 @@ async function wavePath(buf) {
 
 /* Import dialog */
 const imp = { dlg: $('#import-dialog'), form: $('#import-form'), file: $('#import-file'), name: $('#import-name'),
-  consent: $('#import-consent'), save: $('#import-save'), error: $('#import-error'), status: $('#import-status') };
+  save: $('#import-save'), error: $('#import-error'), status: $('#import-status') };
 let importJob = null, autoName = ''; // importJob: the upload in flight, if any
 
 $('#import-langs').append(...Object.entries(LANGS).map(([code, label]) =>
@@ -285,7 +284,7 @@ $('#import-langs').append(...Object.entries(LANGS).map(([code, label]) =>
 
 function validateImport() {
   const f = imp.file.files[0];
-  imp.save.disabled = !(f && f.size <= MAX_UPLOAD && imp.name.value.trim() && imp.consent.checked);
+  imp.save.disabled = !(f && f.size <= MAX_UPLOAD && imp.name.value.trim());
 }
 imp.form.addEventListener('input', validateImport);
 imp.form.addEventListener('change', validateImport);
@@ -334,7 +333,6 @@ imp.form.addEventListener('submit', async (e) => {
   form.append('file', imp.file.files[0]);
   form.append('name', job.name);
   form.append('languages', [...imp.form.querySelectorAll('[name="lang"]:checked')].map((c) => c.value).join(','));
-  form.append('consent', 'true');
   imp.error.textContent = '';
   setBusy(job);
   try {
@@ -426,17 +424,16 @@ async function checkWhisper() {
 }
 function setWhisperMissing(missing) {
   whisperMissing = missing;
-  for (const [host, tool] of [[$('#tx-notice'), 'Transcribe'], [$('#dc-notice'), 'Dictate'], [$('#cl-notice'), 'Clone']]) {
+  for (const [host, tool] of [[$('#tx-notice'), 'Transcribe'], [$('#dc-notice'), 'Dictate']]) {
     host.replaceChildren();
     if (missing) {
       host.append(h('div', { className: 'notice' },
-        h('p', { textContent: `${tool} needs the Whisper Large v3 Turbo model on this Mac${tool === 'Clone' ? ' to hear the consent sentence' : ''}. Download it once in Models; after that it works offline.` }),
+        h('p', { textContent: `${tool} needs the Whisper Large v3 Turbo model on this Mac. Download it once in Models; after that it works offline.` }),
         h('a', { className: 'btn', href: '#/models', textContent: 'Open Models' })));
     }
   }
   txValidate();
   setRec(dc.rec.dataset.state); // re-applied, not reset: a take may be starting or finishing
-  clValidate();
 }
 
 function fillLanguages() {
@@ -1408,11 +1405,10 @@ for (const b of document.querySelectorAll('[data-export]')) {
   });
 }
 
-/* Clone (record): a name → the consent sentence read aloud and heard by Whisper → a 10–30 s sample → the library */
-const cl = { steps: $('#cl-steps'), form1: $('#cl-1'), name: $('#cl-name'), error1: $('#cl-error1'), next1: $('#cl-next1'),
-  phrase: $('#cl-phrase'), rec2: $('#cl-rec2'), time2: $('#cl-time2'), status2: $('#cl-status2'), heard: $('#cl-heard'),
-  next2: $('#cl-next2'), passage: $('#cl-passage'), rec3: $('#cl-rec3'), time3: $('#cl-time3'), meter: $('#cl-meter'),
-  status3: $('#cl-status3'), take: $('#cl-take'), error3: $('#cl-error3'), save: $('#cl-save'), banner: $('#cl-banner') };
+/* Clone (record): a name → a 10–30 s sample → the library */
+const cl = { steps: $('#cl-steps'), form1: $('#cl-1'), name: $('#cl-name'), error1: $('#cl-error1'),
+  passage: $('#cl-passage'), rec2: $('#cl-rec2'), time2: $('#cl-time2'), meter: $('#cl-meter'),
+  status2: $('#cl-status2'), take: $('#cl-take'), error2: $('#cl-error2'), save: $('#cl-save'), banner: $('#cl-banner') };
 const SAMPLE_MIN = 10, SAMPLE_MAX = 30, SAMPLE_RATE = 24000; // what the library keeps: 10–30 s, at the model's 24 kHz
 const PASSAGES = {
   en: 'The morning light came in through the kitchen window as the kettle began to whistle. Outside, a few clouds drifted slowly over the hills, and at the end of the road a dog was barking at the postman. It was one of those calm, unhurried days that make you want to call an old friend, read a good book, or simply sit and listen.',
@@ -1427,16 +1423,11 @@ const PASSAGES = {
   ar: 'دخل ضوء الصباح من نافذة المطبخ بينما بدأ الإبريق يصفر. في الخارج، كانت بعض الغيوم تمر ببطء فوق التلال، وفي آخر الشارع كان كلب ينبح على ساعي البريد. كان واحدًا من تلك الأيام الهادئة التي لا عجلة فيها، والتي تدعوك إلى الاتصال بصديق قديم، أو قراءة كتاب جيد، أو مجرد الجلوس والإصغاء.',
   hi: 'सुबह की रोशनी रसोई की खिड़की से अंदर आ रही थी, और केतली सीटी बजाने लगी थी। बाहर कुछ बादल धीरे-धीरे पहाड़ियों के ऊपर से गुज़र रहे थे, और सड़क के उस पार एक कुत्ता डाकिए पर भौंक रहा था। यह उन शांत, बेफ़िक्र दिनों में से एक था, जब मन करता है कि किसी पुराने दोस्त को फ़ोन करें, कोई अच्छी किताब पढ़ें, या बस बैठकर सुनते रहें।',
 };
-let clone = {};  // what this voice has so far: name, langs, token, consentId, sample (a WAV Blob), sampleUrl
+let clone = {};  // what this voice has so far: name, langs, sample (a WAV Blob), sampleUrl
 let clRec = null; // the take being recorded
 
 $('#cl-langs').append(...Object.entries(LANGS).map(([code, label]) =>
   h('label', { className: 'chip' }, h('input', { type: 'checkbox', name: 'cl-lang', value: code }), label)));
-
-function clValidate() {
-  cl.next1.disabled = whisperMissing;
-  cl.rec2.disabled = whisperMissing || !!clone.consentId;
-}
 
 // A banner speaks for the step it came from: gone when that step is left, and its Retry never acts from another.
 function clBanner(btn, text, retry) {
@@ -1455,51 +1446,26 @@ function markSteps(ol, at) {
 
 function clStep(n, focus = true) {
   banner(cl.banner);
-  for (const k of [1, 2, 3]) $(`#cl-${k}`).hidden = k !== n;
+  for (const k of [1, 2]) $(`#cl-${k}`).hidden = k !== n;
   markSteps(cl.steps, n - 1);
   if (focus) $(`#h-cl-${n}`).focus();
 }
 
-async function newPhrase() {
-  const { phrase, token } = await rpc('clone.consent_phrase', { name: clone.name });
-  clone.token = token;
-  cl.phrase.textContent = phrase;
-}
-
-function clConsentReset() {
-  clone.consentId = null;
-  cl.status2.textContent = cl.heard.textContent = '';
-  cl.status2.classList.remove('ok');
-  cl.next2.hidden = true;
-  clValidate();
-}
-
-cl.form1.addEventListener('submit', async (e) => {
+cl.form1.addEventListener('submit', (e) => {
   e.preventDefault();
-  if (cl.next1.disabled || cl.next1.getAttribute('aria-disabled') === 'true') return;
   const name = cl.name.value.trim();
   cl.error1.textContent = '';
   if (!name) { cl.error1.textContent = PLAIN.empty_name; cl.name.focus(); return; }
   clone.name = name;
   clone.langs = [...cl.form1.querySelectorAll('[name="cl-lang"]:checked')].map((c) => c.value);
-  cl.next1.setAttribute('aria-disabled', 'true');
-  try {
-    await newPhrase();
-  } catch (err) {
-    cl.error1.textContent = plain(err);
-    return;
-  } finally { cl.next1.removeAttribute('aria-disabled'); }
-  clConsentReset();
-  clStep(2);
-});
-
-$('#cl-back2').addEventListener('click', () => { if (clRec) clStop(clRec); clStep(1); });
-cl.next2.addEventListener('click', () => {
   const code = clone.langs.find((c) => PASSAGES[c]) || 'en';
   cl.passage.textContent = PASSAGES[code];
   cl.passage.lang = code;
-  clStep(3);
+  clStep(2);
 });
+
+// Back keeps the name, the languages and the take; a take still recording stops as if Record was pressed.
+$('#cl-back2').addEventListener('click', () => { if (clRec) clStop(clRec); clStep(1); });
 $('#cl-restart').addEventListener('click', () => {
   if (clRec) { clRec.discard = true; clStop(clRec); }
   clReset();
@@ -1508,49 +1474,41 @@ $('#cl-restart').addEventListener('click', () => {
 function clReset() {
   clDropSample();
   clone = {};
-  clConsentReset();
   cl.form1.reset();
-  cl.error1.textContent = cl.status3.textContent = '';
+  cl.error1.textContent = cl.status2.textContent = '';
   banner(cl.banner);
 }
 
 function clRecState(btn, state) {
   btn.dataset.state = state;
   btn.setAttribute('aria-pressed', state === 'on' || state === 'starting');
-  if (state === 'finishing') btn.setAttribute('aria-disabled', 'true'); else btn.removeAttribute('aria-disabled');
 }
 
-for (const btn of [cl.rec2, cl.rec3]) {
-  btn.addEventListener('click', () => {
-    if (btn.getAttribute('aria-disabled') === 'true') return;
-    if (clRec) clStop(clRec); else clStart(btn === cl.rec2 ? 'consent' : 'sample');
-  });
-}
+cl.rec2.addEventListener('click', () => { if (clRec) clStop(clRec); else clStart(); });
 
-async function clStart(kind) {
-  const consent = kind === 'consent', btn = consent ? cl.rec2 : cl.rec3, status = consent ? cl.status2 : cl.status3;
-  const r = clRec = { kind, btn, status, time: consent ? cl.time2 : cl.time3, rate: consent ? RATE : SAMPLE_RATE, chunks: [], n: 0 };
+async function clStart() {
+  const btn = cl.rec2, status = cl.status2;
+  const r = clRec = { btn, status, time: cl.time2, rate: SAMPLE_RATE, chunks: [], n: 0 };
   banner(cl.banner);
-  if (consent) { cl.heard.textContent = ''; cl.status2.classList.remove('ok'); } else clDropSample();
+  clDropSample();
   status.textContent = 'Starting the microphone…';
   clRecState(btn, 'starting');
   try {
-    // Consent is for Whisper, so it is cleaned up like Dictate's; the sample is the voice itself, kept unprocessed.
-    await micOpen(r, r.rate, consent ? { channelCount: 1, echoCancellation: true, noiseSuppression: true }
-      : { channelCount: 1, echoCancellation: false, noiseSuppression: false },
-    () => clStop(r, 'The microphone stopped. Check that it’s connected, then press Record.'));
+    // The sample is the voice itself, kept unprocessed.
+    await micOpen(r, r.rate, { channelCount: 1, echoCancellation: false, noiseSuppression: false },
+      () => clStop(r, 'The microphone stopped. Check that it’s connected, then press Record.'));
   } catch (e) {
     micClose(r);
     clRec = null;
     clRecState(btn, 'off');
     status.textContent = '';
     console.error(e);
-    clBanner(btn, micProblem(e), () => { btn.focus(); clStart(kind); }); // focus off Retry before it's removed
+    clBanner(btn, micProblem(e), () => { btn.focus(); clStart(); }); // focus off Retry before it's removed
     return;
   }
   if (r.stopRequested) { clStop(r); return; }
   clRecState(btn, 'on');
-  status.textContent = consent ? 'Recording. Read the sentence, then press Record again.' : `Recording. Keep going: at least ${SAMPLE_MIN} s.`;
+  status.textContent = `Recording. Keep going: at least ${SAMPLE_MIN} s.`;
   let peak = 0, level = 0;
   r.onChunk = (c) => {
     for (const v of c) peak = Math.max(peak, v < 0 ? -v : v);
@@ -1558,7 +1516,6 @@ async function clStart(kind) {
   };
   r.clock = setInterval(() => {
     r.time.textContent = clock(r.n / r.rate);
-    if (consent) return;
     level = meterLevel(level, peak);
     peak = 0;
     cl.meter.style.setProperty('--level', level.toFixed(3));
@@ -1581,57 +1538,8 @@ function clStop(r, why = '') {
   r.time.textContent = '';
   cl.meter.style.setProperty('--level', 0);
   const length = Math.min(r.n / r.rate, SAMPLE_MAX), blob = wav(r.chunks, r.n, SAMPLE_MAX, r.rate);
-  if (r.discard) { clRecState(r.btn, 'off'); return; }
-  if (r.kind === 'consent') sendConsent(blob, length, why);
-  else { clRecState(r.btn, 'off'); keepSample(blob, length, why); }
-}
-
-// Whisper hears the recording; the engine says whether it is the sentence. Every miss gets a new sentence.
-async function sendConsent(blob, length, note) {
-  if (length < 0.5) {
-    clRecState(cl.rec2, 'off');
-    cl.status2.textContent = note || 'Nothing was recorded. Press Record, read the sentence aloud, then press Record again.';
-    return;
-  }
-  clRecState(cl.rec2, 'finishing');
-  cl.status2.textContent = 'Checking the recording…';
-  let res = null, body = {};
-  try {
-    res = await fetch(`/api/clone/consent?token=${encodeURIComponent(clone.token)}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: blob });
-    body = await res.json().catch(() => ({}));
-  } catch { /* offline: below */ }
-  clRecState(cl.rec2, 'off');
-  cl.status2.textContent = '';
-  if (!res?.ok) {
-    const code = body.error?.code || (res?.status === 413 ? 'file_too_large' : 'offline');
-    if (code === 'bad_token' || code === 'expired') {
-      try {
-        await newPhrase();
-        cl.status2.textContent = code === 'expired' ? 'That sentence expired after 10 minutes. Read this new one.' : 'That sentence is no longer valid. Read this new one.';
-      } catch (e) { clBanner(cl.rec2, `Voice Studio didn’t give a new sentence. ${plain(e)}`, () => { cl.rec2.focus(); newPhrase().then(() => banner(cl.banner)).catch(() => {}); }); }
-    } else if (code === 'model_missing') setWhisperMissing(true);
-    else {
-      clBanner(cl.rec2, `That recording wasn’t checked. ${code === 'busy' ? 'Voice Studio is busy with a file; send it again when that’s done.' : plain(new Failure(body.error || { code }))}`,
-        () => { cl.rec2.focus(); banner(cl.banner); sendConsent(blob, length, note); });
-    }
-    return;
-  }
-  cl.heard.textContent = body.heard ? `Heard: “${body.heard}”` : 'Voice Studio didn’t hear any speech.';
-  if (body.ok) {
-    clone.consentId = body.consent_id;
-    cl.status2.innerHTML = `${CHECK}Consent recorded.`;
-    cl.status2.classList.add('ok');
-    cl.next2.hidden = false;
-    clValidate();
-    cl.next2.focus();
-    return;
-  }
-  try {
-    await newPhrase();
-    cl.status2.textContent = 'That didn’t match the sentence. Read the new one above, then press Record.';
-  } catch (e) {
-    clBanner(cl.rec2, `That didn’t match the sentence, and Voice Studio didn’t give a new one. ${plain(e)}`, () => { cl.rec2.focus(); newPhrase().then(() => banner(cl.banner)).catch(() => {}); });
-  }
+  clRecState(r.btn, 'off');
+  if (!r.discard) keepSample(blob, length, why);
 }
 
 function clDropSample() {
@@ -1639,19 +1547,19 @@ function clDropSample() {
   clone.sample = clone.sampleUrl = null;
   cl.take.removeAttribute('src');
   cl.take.hidden = cl.save.hidden = true;
-  cl.error3.textContent = '';
+  cl.error2.textContent = '';
 }
 
 function keepSample(blob, length, why) {
   const note = why && why !== 'limit' ? `${why} ` : '';
   if (length < SAMPLE_MIN) {
-    cl.status3.textContent = `${note}That take is ${length.toFixed(1)} s. Record at least ${SAMPLE_MIN} s.`;
+    cl.status2.textContent = `${note}That take is ${length.toFixed(1)} s. Record at least ${SAMPLE_MIN} s.`;
     return;
   }
   clone.sample = blob;
   cl.take.src = clone.sampleUrl = URL.createObjectURL(blob);
   cl.take.hidden = cl.save.hidden = false;
-  cl.status3.textContent = `${note}${why === 'limit' ? `Stopped at ${SAMPLE_MAX} s.` : `Recorded ${length.toFixed(1)} s.`} Listen to it, then save the voice, or press Record to try again.`;
+  cl.status2.textContent = `${note}${why === 'limit' ? `Stopped at ${SAMPLE_MAX} s.` : `Recorded ${length.toFixed(1)} s.`} Listen to it, then save the voice, or press Record to try again.`;
 }
 
 cl.save.addEventListener('click', async () => {
@@ -1660,10 +1568,9 @@ cl.save.addEventListener('click', async () => {
   form.append('file', clone.sample, 'sample.wav');
   form.append('name', clone.name);
   form.append('languages', clone.langs.join(','));
-  form.append('consent_id', clone.consentId || '');
   cl.save.setAttribute('aria-disabled', 'true');
   cl.save.textContent = 'Saving…';
-  cl.error3.textContent = '';
+  cl.error2.textContent = '';
   try {
     const res = await fetch('/api/clone/voice', { method: 'POST', body: form }).catch(() => { throw new Failure({ code: 'offline' }); });
     const body = await res.json().catch(() => ({}));
@@ -1675,14 +1582,7 @@ cl.save.addEventListener('click', async () => {
     location.hash = '#/library';
   } catch (e) {
     console.error(e);
-    if (e.code !== 'consent_required') { cl.error3.textContent = plain(e); return; }
-    // The consent was used, or is over 10 minutes old: read a sentence again, keeping the sample.
-    clConsentReset();
-    clStep(2);
-    try {
-      await newPhrase();
-      cl.status2.textContent = 'Consent lasts 10 minutes and one voice. Read this sentence again; your sample is kept.';
-    } catch (err) { cl.status2.textContent = plain(err); }
+    cl.error2.textContent = plain(e);
   } finally {
     cl.save.removeAttribute('aria-disabled');
     cl.save.textContent = 'Save voice';
@@ -1697,7 +1597,7 @@ const an = { notice: $('#an-notice'), form: $('#an-form'), file: $('#an-file'), 
   message: $('#an-message'), bar: $('#an-progress'), cancel: $('#an-cancel'), result: $('#an-result'), new: $('#an-new'),
   speakers: $('#an-speakers'), chosen: $('#an-chosen'), pickStatus: $('#an-pick-status'), units: $('#an-units'),
   total: $('#an-total'), warnings: $('#an-warnings'), more: $('#an-more'), add: $('#an-add'), saveForm: $('#an-save-form'),
-  name: $('#an-name'), langs: $('#an-langs'), consent: $('#an-consent'), save: $('#an-save'), saveError: $('#an-save-error') };
+  name: $('#an-name'), langs: $('#an-langs'), save: $('#an-save'), saveError: $('#an-save-error') };
 const MAX_ANALYZE = 4 * 1024 ** 3;
 const STAGES = { decode: 'Reading the file', separate: 'Separating the voices', speakers: 'Finding the speakers',
   transcribe: 'Transcribing', score: 'Scoring each speaker’s speech' };
@@ -1972,7 +1872,6 @@ function anDone(a, live) {
   $('#an-segments').hidden = $('#an-result .transcript-actions').hidden = !a.transcript.length;
   for (const l of document.querySelectorAll('[data-tx]')) l.href = `/api/analyze/${a.id}/transcript?format=${l.dataset.tx}`;
   an.name.value = '';
-  an.consent.checked = false;
   an.saveError.textContent = '';
   an.chosen.hidden = !n;
   if (n) anChoose(chosen, a.pick?.speaker === chosen ? a.pick.units : null);
@@ -1991,7 +1890,6 @@ function anChoose(k, units) {
   $('#an-chosen-lede').textContent = s.enough
     ? `The cleanest stretches of Speaker ${k}, joined into one voice. Listen to each, remove any that don’t sound right, or add others.`
     : `Speaker ${k} doesn’t have enough clean speech to clone: under 10 seconds without music, noise or another voice. Choose another speaker, or analyze a recording with more of this person speaking alone.`;
-  an.consent.checked = false; // the permission is for one person: never carried to another speaker
   // The library takes two-letter codes only: Cantonese (yue) counts as Chinese; Hawaiian (haw) is left to the person.
   const code = s.language === 'yue' ? 'zh' : /^[a-z]{2}$/.test(s.language) ? s.language : '';
   an.langs.replaceChildren(...Object.entries({ ...LANGS, ...(code && !LANGS[code] ? { [code]: langName(code) } : {}) }).map(([c, label]) =>
@@ -2083,7 +1981,7 @@ function anRefresh() {
 }
 
 function anSaveValidate() {
-  an.save.disabled = !(anPick?.ready && an.name.value.trim() && an.consent.checked);
+  an.save.disabled = !(anPick?.ready && an.name.value.trim());
 }
 an.saveForm.addEventListener('input', anSaveValidate);
 an.saveForm.addEventListener('change', anSaveValidate);
@@ -2113,12 +2011,11 @@ an.saveForm.addEventListener('submit', async (e) => {
   an.saveError.textContent = '';
   try {
     const res = await fetch(`/api/analyze/${id}/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, languages: [...an.langs.querySelectorAll(':checked')].map((c) => c.value), consent: true, speaker, units }) })
+      body: JSON.stringify({ name, languages: [...an.langs.querySelectorAll(':checked')].map((c) => c.value), speaker, units }) })
       .catch(() => { throw new Failure({ code: 'offline' }); });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Failure(body.error || { code: 'offline' });
     an.name.value = '';
-    an.consent.checked = false; // the permission is for one voice
     announce(`Saved “${body.name}” to the library.`);
     focusVoice = body.id;
     location.hash = '#/library';
@@ -2885,7 +2782,7 @@ ds.library.addEventListener('click', () => { focusVoice = ds.library.dataset.voi
    the dubbed file and its exports. "Edit lines" after it is done reopens the same table; only changed lines are spoken
    again. */
 const du = { notice: $('#du-notice'), banner: $('#du-banner'), form: $('#du-form'), file: $('#du-file'), fileName: $('#du-file-name'),
-  target: $('#du-target'), targetHint: $('#du-target-hint'), spoken: $('#du-spoken'), check: $('#du-check'), consent: $('#du-consent'),
+  target: $('#du-target'), targetHint: $('#du-target-hint'), spoken: $('#du-spoken'), check: $('#du-check'),
   go: $('#du-go'), estimate: $('#du-estimate'), long: $('#du-long'), upload: $('#du-upload'), uploadBar: $('#du-upload-bar'),
   uploadMessage: $('#du-upload-message'), uploadCancel: $('#du-upload-cancel'), error: $('#du-error'), recent: $('#du-recent'),
   list: $('#du-list'), job: $('#du-job'), jobMeta: $('#du-job-meta'), stages: $('#du-stages'), message: $('#du-message'),
@@ -2905,7 +2802,6 @@ const DU_PLAIN = {
   file_too_large: AN_PLAIN.file_too_large,
   too_long: 'That file is longer than 60 minutes. Trim it, or split it and dub each part.',
   no_speech: 'No one speaks in this file, so there is nothing to dub.',
-  consent_required: 'Confirm you have the right to re-voice the people in this file.',
   bad_language: 'Voice Studio can’t dub into that language. Choose another one.',
   same_language: 'The file is already in that language. Choose another language to dub into.',
   interrupted: 'Voice Studio was closed while this dub ran. Resume it to go on.',
@@ -2992,14 +2888,14 @@ function duValidate() {
   if (du.error.dataset.problem !== problem) du.error.textContent = du.error.dataset.problem = problem; // an alert: once per change
   du.estimate.textContent = secs && l && !all.length && !problem && !duUpload ? `About ${about(duSeconds(secs, l.code))} to dub` : '';
   du.long.hidden = !(secs > 1800 && !problem);
-  du.go.disabled = !f || !l || !du.consent.checked || !!problem || !!duUpload;
+  du.go.disabled = !f || !l || !!problem || !!duUpload;
   du.go.setAttribute('aria-disabled', all.length > 0); // still reachable, described by the notice: why it can't run
   if (du.notice.dataset.need === need) return;
   du.notice.dataset.need = need;
   du.notice.replaceChildren(...(need ? [h('div', { className: 'notice' }, h('p', { textContent: need }),
     h('a', { className: 'btn', href: '#/models', textContent: 'Open Models' }))] : []));
 }
-for (const el of [du.target, du.spoken, du.consent]) el.addEventListener('change', duValidate);
+for (const el of [du.target, du.spoken]) el.addEventListener('change', duValidate);
 
 du.file.addEventListener('change', () => {
   const f = du.file.files[0];
@@ -3060,7 +2956,7 @@ du.form.addEventListener('submit', (e) => {
   e.preventDefault();
   if (du.go.disabled || du.go.getAttribute('aria-disabled') === 'true' || duUpload) return;
   const file = duFile.file, xhr = new XMLHttpRequest(), form = new FormData();
-  const query = new URLSearchParams({ target: du.target.value, spoken: du.spoken.value, review: du.check.checked ? '1' : '0', consent: '1' });
+  const query = new URLSearchParams({ target: du.target.value, spoken: du.spoken.value, review: du.check.checked ? '1' : '0' });
   const step = (label, f) => {
     du.uploadBar.setAttribute('aria-label', label);
     if (du.uploadMessage.textContent !== label) du.uploadMessage.textContent = label;
@@ -3075,7 +2971,6 @@ du.form.addEventListener('submit', (e) => {
     try { body = JSON.parse(xhr.responseText); } catch { /* below */ }
     if (xhr.status === 201 && body.id) {
       du.file.value = du.fileName.textContent = '';
-      du.consent.checked = false; // the right to re-voice is for one file
       duFile = null;
       duValidate();
       duSwitch(body.id);

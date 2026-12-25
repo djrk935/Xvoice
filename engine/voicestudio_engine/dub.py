@@ -41,7 +41,6 @@ DUCK_DB, DUCK_RAMP_S = 4, 0.15  # the background under a placed line: masks what
 BLOCK_S = 30  # the mix reads and writes the stereo files this many seconds at a time
 MAX_RESTARTS = 2  # automatic resumes at engine start since the job's last finished stage
 X264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]
-CONSENT_TEXT = "I have the right to re-voice the people in this file."
 LETTERS_PER_S = 20.9  # Chatterbox's speaking rate in English letters (M3: 294 letters in 14.1 s), for the "long" flag
 MAX_TRANSLATION = 1000  # characters the page may type into one line
 MAX_NAME = 40
@@ -321,11 +320,9 @@ def _bad_language(code):
     return RpcError("bad_language", f"Unknown language: {code!r}")
 
 
-def check(target, spoken, review, consent):
+def check(target, spoken, review):
     """The upload's query, checked before a byte of the file is read: (target, spoken language or None, review)."""
     from mlx_whisper.tokenizer import LANGUAGES as WHISPER
-    if consent != "1":
-        raise RpcError("consent_required", "Confirm you have the right to re-voice the people in this file.")
     if target not in tts.LANGUAGES:
         raise _bad_language(target)
     if spoken and spoken not in WHISPER:
@@ -347,8 +344,7 @@ def start(folder, file_name, target, spoken, review):
                                 "stage": "decode", "progress": 0.0, "waiting": None, "duration_s": None,
                                 "video": None, "spoken": spoken, "language": None, "target": target,
                                 "review": review, "reviewed": False, "speakers": None, "overruns": [],
-                                "warnings": [], "restarts": 0,
-                                "consent": {"text": CONSENT_TEXT, "date": jobs.now()}}, _work)
+                                "warnings": [], "restarts": 0}, _work)
 
 
 def resume_interrupted():

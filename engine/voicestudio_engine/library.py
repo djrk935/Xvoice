@@ -11,7 +11,6 @@ from pathlib import Path
 
 from .rpc import RpcError, register
 
-CONSENT_TEXT = "I am this person, or I have their permission to clone their voice."
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
@@ -57,12 +56,9 @@ def _write_json(folder, voice):
     os.replace(tmp, folder / "voice.json")
 
 
-def import_voice(src, name, languages, consent, source="imported", consent_wav=None):
-    """`consent`: True (the importer's attestation) or the consent record itself, e.g. a verified spoken phrase.
-    `consent_wav`: the bytes of the consent recording, kept beside the voice as consent.wav."""
+def import_voice(src, name, languages, consent=None, source="imported"):
+    """`consent`: a record kept as the voice's "consent", if given (Design's: how a designed voice was made)."""
     name = _clean_name(name)
-    if consent is not True and not isinstance(consent, dict):
-        raise RpcError("consent_required", "Confirm you have permission to clone this voice.")
     if not isinstance(languages, list) or not all(isinstance(l, str) and re.fullmatch("[a-z]{2}", l) for l in languages):
         raise RpcError("bad_language", f"Languages must be 2-letter ISO 639-1 codes: {languages!r}")
     vid = str(uuid.uuid4())
@@ -86,10 +82,9 @@ def import_voice(src, name, languages, consent, source="imported", consent_wav=N
             raise RpcError("too_short", "That clip has less than 10 seconds of audio.")
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         voice = {"id": vid, "name": name, "source": source, "languages": languages, "created_at": now,
-                 "duration_s": round(seconds, 1),
-                 "consent": {"kind": "attestation", "text": CONSENT_TEXT, "date": now} if consent is True else consent}
-        if consent_wav is not None:
-            (tmp / "consent.wav").write_bytes(consent_wav)
+                 "duration_s": round(seconds, 1)}
+        if consent:
+            voice["consent"] = consent
         _write_json(tmp, voice)
         tmp.rename(voices_dir() / vid)
     except BaseException:

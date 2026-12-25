@@ -271,24 +271,21 @@
       <header class="screen-head">
         <div>
           <h1 id="h-clone" tabindex="-1">Clone</h1>
-          <p class="lede">Record a voice in three steps: name it, read a consent sentence aloud, then speak for 10 to 30 seconds. It’s saved to your Voice Library.</p>
+          <p class="lede">Record a voice in two steps: name it, then speak for 10 to 30 seconds. It’s saved to your Voice Library.</p>
         </div>
       </header>
-      <div id="cl-notice" class="tool-notice"></div>
       <div id="cl-banner"></div>
       <div class="panel clone">
         <ol class="steps" id="cl-steps" aria-label="Steps">
           <li data-step="1" aria-current="step"><span class="step-mark" aria-hidden="true"></span>Name</li>
-          <li data-step="2"><span class="step-mark" aria-hidden="true"></span>Consent</li>
-          <li data-step="3"><span class="step-mark" aria-hidden="true"></span>Sample</li>
+          <li data-step="2"><span class="step-mark" aria-hidden="true"></span>Sample</li>
         </ol>
 
         <form id="cl-1" class="step" novalidate>
           <h2 id="h-cl-1" tabindex="-1">Whose voice is it?</h2>
           <div class="field">
             <label for="cl-name">Name</label>
-            <input id="cl-name" type="text" maxlength="100" autocomplete="off" spellcheck="false" aria-describedby="cl-name-hint">
-            <p class="hint" id="cl-name-hint">The person says this name in the consent sentence, so use theirs.</p>
+            <input id="cl-name" type="text" maxlength="100" autocomplete="off" spellcheck="false">
           </div>
           <fieldset class="field">
             <legend>Languages they speak <span class="optional">optional</span></legend>
@@ -301,36 +298,19 @@
         </form>
 
         <div id="cl-2" class="step" hidden>
-          <h2 id="h-cl-2" tabindex="-1">Read this sentence aloud</h2>
-          <p class="step-lede">The person whose voice this is reads it, as written. Voice Studio listens for it before the voice can be saved.</p>
-          <p class="phrase" id="cl-phrase"></p>
-          <div class="recorder-main">
-            <button type="button" class="record" id="cl-rec2" aria-pressed="false" data-state="off"><span class="lamp" aria-hidden="true"></span>Record</button>
-            <span class="rec-time" id="cl-time2" aria-hidden="true"></span>
-          </div>
-          <div class="consent-result" role="status">
-            <p class="rec-status" id="cl-status2"></p>
-            <p class="heard" id="cl-heard"></p>
-          </div>
-          <div class="step-actions">
-            <button type="button" class="btn btn-quiet" id="cl-back2">Back</button>
-            <button type="button" class="btn btn-primary" id="cl-next2" hidden>Continue</button>
-          </div>
-        </div>
-
-        <div id="cl-3" class="step" hidden>
-          <h2 id="h-cl-3" tabindex="-1">Record a sample</h2>
+          <h2 id="h-cl-2" tabindex="-1">Record a sample</h2>
           <p class="step-lede">Read this aloud in your natural voice, somewhere quiet, or say anything you like. 10 to 30 seconds; recording stops by itself at 30.</p>
           <p class="passage" id="cl-passage" dir="auto"></p>
           <div class="recorder-main">
-            <button type="button" class="record" id="cl-rec3" aria-pressed="false" data-state="off"><span class="lamp" aria-hidden="true"></span>Record</button>
-            <span class="rec-time" id="cl-time3" aria-hidden="true"></span>
+            <button type="button" class="record" id="cl-rec2" aria-pressed="false" data-state="off"><span class="lamp" aria-hidden="true"></span>Record</button>
+            <span class="rec-time" id="cl-time2" aria-hidden="true"></span>
             <div class="meter" id="cl-meter" aria-hidden="true"><div class="meter-fill"></div></div>
           </div>
-          <p class="rec-status" id="cl-status3" role="status"></p>
+          <p class="rec-status" id="cl-status2" role="status"></p>
           <audio id="cl-take" controls preload="metadata" aria-label="Play the sample" hidden></audio>
-          <p class="form-error" id="cl-error3" role="alert"></p>
+          <p class="form-error" id="cl-error2" role="alert"></p>
           <div class="step-actions">
+            <button type="button" class="btn btn-quiet" id="cl-back2">Back</button>
             <button type="button" class="btn btn-quiet" id="cl-restart">Start over</button>
             <button type="button" class="btn btn-primary" id="cl-save" hidden>Save voice</button>
           </div>
@@ -441,10 +421,6 @@
                 <legend>Languages <span class="optional">optional</span></legend>
                 <div class="langs" id="an-langs"></div>
               </fieldset>
-              <label class="consent">
-                <input type="checkbox" id="an-consent">
-                <span>I am this person, or I have their permission to clone their voice.</span>
-              </label>
               <p class="form-error" id="an-save-error" role="alert"></p>
               <div class="step-actions">
                 <button type="submit" class="btn btn-primary" id="an-save" disabled>Save voice</button>
@@ -738,10 +714,6 @@
           <label class="check"><input type="checkbox" id="du-check" checked aria-describedby="du-check-hint">Let me check the translation before speech is made</label>
           <p class="hint" id="du-check-hint">Correct the translation, rename the speakers and change their voices first.</p>
         </div>
-        <label class="consent">
-          <input type="checkbox" id="du-consent">
-          <span>I have the right to re-voice the people in this file.</span>
-        </label>
         <div class="tool-row">
           <button type="submit" class="btn btn-primary" id="du-go" aria-describedby="du-notice" disabled>Dub</button>
           <p class="estimate" id="du-estimate"></p>
@@ -941,11 +913,6 @@
         <legend>Languages <span class="optional">optional</span></legend>
         <div class="langs" id="import-langs"></div>
       </fieldset>
-
-      <label class="consent">
-        <input type="checkbox" id="import-consent" required>
-        <span>I am this person, or I have their permission to clone their voice.</span>
-      </label>
 
       <p class="form-error" id="import-error" role="alert"></p>
       <p class="visually-hidden" id="import-status" role="status"></p>

@@ -25,13 +25,12 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 from starlette.requests import ClientDisconnect
 
-from . import __version__, analyze, changer, clone, design, dub, models, narrate, rpc, stt
+from . import __version__, analyze, changer, design, dub, models, narrate, rpc, stt
 from .rpc import RpcError
 
 WEB_DIR = Path(__file__).parent / "web"
 MAX_UPLOAD = 500 * 1024 * 1024
 MAX_STT = 50 * 1024 * 1024
-MAX_CONSENT = 10 * 1024 * 1024
 MAX_ANALYZE = 4 * 1024 ** 3
 
 
@@ -202,8 +201,7 @@ def create_app(port):
                 return fields
             languages = [s.strip() for s in fields.get("languages", "").split(",") if s.strip()]
             try:
-                voice = await run_in_threadpool(library.import_voice, src, fields.get("name", ""), languages,
-                                                fields.get("consent") == "true")
+                voice = await run_in_threadpool(library.import_voice, src, fields.get("name", ""), languages)
             except RpcError as e:
                 return _error(e.code, str(e), 400)
         return JSONResponse(voice, 201)
@@ -267,31 +265,6 @@ def create_app(port):
             return _error(e.code, str(e), 400)
         return {"text": r["text"], "language": r["language"], "duration_s": r["duration_s"]}
 
-    @app.post("/api/clone/consent")
-    async def clone_consent(request: Request, token: str = ""):
-        try:
-            clone.check(token)  # before reading the body
-        except RpcError as e:
-            return _error(e.code, str(e), 400)
-        body = bytearray()
-        async for chunk in request.stream():
-            body += chunk
-            if len(body) > MAX_CONSENT:
-                return _error("file_too_large", "That recording is over 10 MB.", 413)
-        if body[:4] != b"RIFF" or body[8:12] != b"WAVE":  # ffmpeg then reads it as a WAV, never as a playlist
-            return _error("bad_audio", "Send the recording as a WAV file.", 400)
-        if file_jobs or models.analyzing.locked():  # as for dictation: never queue behind a long file
-            return _busy()
-        with tempfile.TemporaryDirectory() as tmp:  # removed whatever happens below
-            src = Path(tmp) / "consent.wav"
-            src.write_bytes(body)
-            try:
-                heard = (await run_in_threadpool(stt.transcribe, src, "en"))["text"]
-                consent_id = clone.accept(token, heard, bytes(body))
-            except RpcError as e:
-                return _error(e.code, str(e), 400)
-        return {"ok": True, "consent_id": consent_id, "heard": heard} if consent_id else {"ok": False, "heard": heard}
-
     @app.post("/api/clone/voice")
     async def clone_voice(request: Request):
         from . import library
@@ -302,9 +275,8 @@ def create_app(port):
                 return fields
             languages = [s.strip() for s in fields.get("languages", "").split(",") if s.strip()]
             try:
-                with clone.consent(fields.get("consent_id")) as (record, recording):  # used up only if saved
-                    voice = await run_in_threadpool(library.import_voice, src, fields.get("name", ""), languages,
-                                                    record, "recorded", recording)
+                voice = await run_in_threadpool(library.import_voice, src, fields.get("name", ""), languages,
+                                                source="recorded")
             except RpcError as e:
                 return _error(e.code, str(e), 400)
         return JSONResponse(voice, 201)
@@ -337,7 +309,7 @@ def create_app(port):
             return _error("bad_params", "expected a JSON object", 400)
         try:
             voice = await run_in_threadpool(analyze.save, analysis_id, body.get("name"), body.get("languages"),
-                                            body.get("consent"), body.get("speaker"), body.get("units"))
+                                            body.get("speaker"), body.get("units"))
         except RpcError as e:
             return _error(e.code, str(e), {"not_found": 404, "not_ready": 409, "pick_changed": 409}.get(e.code, 400))
         return JSONResponse(voice, 201)
@@ -412,10 +384,10 @@ def create_app(port):
             "content-disposition": f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(name, safe='')}"})
 
     @app.post("/api/dub")
-    async def dub_file(request: Request, target: str = "", spoken: str = "", review: str = "1", consent: str = ""):
+    async def dub_file(request: Request, target: str = "", spoken: str = "", review: str = "1"):
         try:
             # before a byte of the body is read; off the event loop: Whisper's language table loads on first use
-            target, spoken, review = await run_in_threadpool(dub.check, target, spoken, review, consent)
+            target, spoken, review = await run_in_threadpool(dub.check, target, spoken, review)
         except RpcError as e:
             return _error(e.code, str(e), 409 if e.code == "model_missing" else 400)
         folder = dub.new_folder()

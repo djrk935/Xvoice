@@ -4,7 +4,6 @@ import pytest
 from voicestudio_engine import library, rpc
 from voicestudio_engine.rpc import RpcError
 
-CONSENT = "I am this person, or I have their permission to clone their voice."
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
@@ -50,8 +49,8 @@ def media(tmp_path_factory):
     }
 
 
-def imp(src, name="Mom", languages=("en",), consent=True, **kw):
-    return library.import_voice(src, name, list(languages), consent, **kw)
+def imp(src, name="Mom", languages=("en",), **kw):
+    return library.import_voice(src, name, list(languages), **kw)
 
 
 def leftovers(voices):
@@ -78,11 +77,11 @@ def test_import_converts_audio_or_video_to_24k_mono_wav(media, voices, kind):
 def test_voice_json_shape(media, voices):
     v = imp(media["m4a"], name="  Mom 🎙️ ", languages=["en", "sw"])
     assert json.loads((voices / v["id"] / "voice.json").read_text("utf-8")) == v
-    assert set(v) == {"id", "name", "source", "languages", "created_at", "duration_s", "consent"}
+    assert set(v) == {"id", "name", "source", "languages", "created_at", "duration_s"}  # no consent record
     assert UUID_RE.fullmatch(v["id"])
     assert (v["name"], v["source"], v["languages"]) == ("Mom 🎙️", "imported", ["en", "sw"])
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", v["created_at"])
-    assert v["consent"] == {"kind": "attestation", "text": CONSENT, "date": v["created_at"]}
+    assert sorted(p.name for p in (voices / v["id"]).iterdir()) == ["reference.wav", "voice.json"]
 
 
 def test_keeps_only_first_30_seconds(media, voices):
@@ -130,8 +129,6 @@ def test_name_of_100_chars_after_trim_is_accepted(media):
 @pytest.mark.parametrize("kwargs,code", [
     ({"name": ""}, "empty_name"), ({"name": "   "}, "empty_name"),
     ({"name": "x" * 101}, "name_too_long"),
-    ({"consent": False}, "consent_required"), ({"consent": "true"}, "consent_required"),
-    ({"consent": None}, "consent_required"),
     ({"languages": ["eng"]}, "bad_language"), ({"languages": ["EN"]}, "bad_language"),
     ({"languages": ["en", "e1"]}, "bad_language"),
 ])
@@ -142,23 +139,16 @@ def test_import_validation(media, voices, kwargs, code):
     assert leftovers(voices) == []
 
 
-SPOKEN = {"kind": "spokenPhrase", "text": "I, Mom, agree to let Voice Studio clone my voice. My code is apple river 42.",
-          "date": "2026-12-22T09:58:00Z"}
+DESIGNED = {"kind": "designed", "description": "Warm and calm.", "model": "qwen3-tts-voicedesign",
+            "date": "2026-12-23T09:58:00Z"}
 
 
-def test_recorded_voice_keeps_its_spoken_consent_and_the_recording(media, voices):
-    v = imp(media["m4a"], consent=SPOKEN, source="recorded", consent_wav=b"RIFF consent recording")
-    assert (v["source"], v["consent"]) == ("recorded", SPOKEN)
+def test_a_record_passed_in_is_kept_as_the_voices_consent(media, voices):
+    # Design's: a designed voice is nobody's, so its record says how it was made
+    v = imp(media["m4a"], consent=DESIGNED, source="designed")
+    assert (v["source"], v["consent"]) == ("designed", DESIGNED)
     assert json.loads((voices / v["id"] / "voice.json").read_text("utf-8")) == v
-    assert (voices / v["id"] / "consent.wav").read_bytes() == b"RIFF consent recording"
     assert leftovers(voices) == [v["id"]]
-
-
-def test_failed_recorded_import_leaves_nothing(media, voices):
-    with pytest.raises(RpcError) as e:
-        imp(media["short"], consent=SPOKEN, source="recorded", consent_wav=b"RIFF")
-    assert e.value.code == "too_short"
-    assert leftovers(voices) == []
 
 
 # --- list / rename / delete / reference_path ------------------------------------------------
@@ -187,6 +177,37 @@ def test_list_is_newest_first_and_skips_damaged_entries(voices):
 
 def test_list_is_empty_before_any_import():
     assert call("library.list") == {"id": "1", "result": []}
+
+
+def old_voice(voices, source, consent, created_at):
+    """A voice saved before 2026-12-24, when Clone, Import and Analyze & Clone asked for consent: its record, and
+    for a recorded voice the consent recording, stay with it."""
+    v = {"id": str(uuid.uuid4()), "name": "Mom", "source": source, "languages": ["en"], "created_at": created_at,
+         "duration_s": 12.0, "consent": consent}
+    d = voices / v["id"]
+    d.mkdir(parents=True)
+    (d / "reference.wav").write_bytes(b"RIFF")
+    if source == "recorded":
+        (d / "consent.wav").write_bytes(b"RIFF consent recording")
+    (d / "voice.json").write_text(json.dumps(v))
+    return v
+
+
+def test_voices_saved_with_a_consent_record_still_list_play_rename_and_trash(voices, trash):
+    recorded = old_voice(voices, "recorded", {
+        "kind": "spokenPhrase", "text": "I, Mom, agree to let Voice Studio clone my voice. My code is: apple, river, 42.",
+        "heard": "I, Mom, agree to let Voice Studio clone my voice. My code is apple river 42.",
+        "date": "2026-12-22T09:58:00Z"}, "2026-12-22T10:00:00Z")
+    imported = old_voice(voices, "imported", {
+        "kind": "attestation", "text": "I am this person, or I have their permission to clone their voice.",
+        "date": "2026-12-21T10:00:00Z"}, "2026-12-21T10:00:00Z")
+    assert call("library.list")["result"] == [recorded, imported]
+    assert library.reference_path(recorded["id"]) == voices / recorded["id"] / "reference.wav"
+    assert call("library.rename", {"id": recorded["id"], "name": "Grandma"})["result"] == {**recorded, "name": "Grandma"}
+    assert json.loads((voices / recorded["id"] / "voice.json").read_text())["consent"] == recorded["consent"]
+    assert "result" in call("library.delete", {"id": recorded["id"]})
+    assert (trash / f"Grandma-{recorded['id']}" / "consent.wav").read_bytes() == b"RIFF consent recording"
+    assert call("library.list")["result"] == [imported]
 
 
 def test_rename_persists(media, voices):

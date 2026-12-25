@@ -27,10 +27,10 @@ def test_stt_languages_over_stdio(engine):
     assert {"code": "en", "name": "English"} in langs
 
 
-def test_narrate_and_clone_over_stdio(engine):
+def test_narrate_over_stdio(engine):
     # Milestone 3's methods must reach the Mac app too, not only the web page
     assert any(lang["code"] == "en" for lang in engine.call("1", "tts.languages")[0]["result"])
-    assert "Ann" in engine.call("2", "clone.consent_phrase", {"name": "Ann"})[0]["result"]["phrase"]
+    assert engine.call("2", "narrate.regenerate", {"id": "nope"})[0]["error"]["code"] == "not_found"
     assert engine.call("3", "narrate.get", {"id": "nope"})[0]["error"]["code"] == "not_found"
 
 

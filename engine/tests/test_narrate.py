@@ -512,7 +512,7 @@ SW = "Habari za asubuhi. Leo ni siku nzuri sana."
 
 @pytest.mark.model
 def test_real_narrations_on_both_backends_play_export_and_are_understood(real, web, tmp_path, capsys):
-    voice = library.import_voice(real.with_suffix(".aiff"), "Me", ["en"], True)["id"]  # me.aiff, said by `say`
+    voice = library.import_voice(real.with_suffix(".aiff"), "Me", ["en"])["id"]  # me.aiff, said by `say`
     narrations, report = [], []
     with TestClient(server.create_app(PORT), base_url=BASE) as c:
         for language, text in (("en", EN), ("sw", SW)):  # the mlx backend, then the torch one

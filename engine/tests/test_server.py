@@ -82,7 +82,7 @@ def test_localhost_host_is_allowed(client):
 
 @pytest.mark.parametrize("headers", [{}, {"Origin": "http://evil.example"}, {"Origin": "http://127.0.0.1:1234"},
                                      {"Origin": "null"}])
-@pytest.mark.parametrize("path", ["/api/rpc", "/api/transcribe", "/api/stt", "/api/clone/consent", "/api/clone/voice"])
+@pytest.mark.parametrize("path", ["/api/rpc", "/api/transcribe", "/api/stt", "/api/clone/voice"])
 def test_post_without_our_origin_is_forbidden(client, headers, path):
     r = client.post(path, json={"method": "ping"}, headers=headers)
     assert r.status_code == 403
@@ -248,31 +248,25 @@ def post_scope(path, content_type=None, query=b""):
 # --- POST /api/voices --------------------------------------------------------
 
 def upload(client, data=b"media bytes", **fields):
-    form = {"name": "Mom", "languages": "en, sw", "consent": "true"} | fields
+    form = {"name": "Mom", "languages": "en, sw"} | fields
     return client.post("/api/voices", files={"file": ("clip.mp4", data, "video/mp4")}, data=form, headers=SAME)
 
 
 @pytest.mark.parametrize("data", [b"media bytes", b""])
-def test_upload_imports_voice(client, lib, spool, data):
-    def import_voice(src, name, languages, consent):
-        lib.calls.append((src.read_bytes(), name, languages, consent))
+def test_upload_imports_voice_with_no_consent_box(client, lib, spool, data):
+    def import_voice(src, name, languages):
+        lib.calls.append((src.read_bytes(), name, languages))
         return {"id": VID, "name": name}
     lib.import_voice = import_voice
     r = upload(client, data)
     assert r.status_code == 201
     assert r.json() == {"id": VID, "name": "Mom"}
-    assert lib.calls == [(data, "Mom", ["en", "sw"], True)]
+    assert lib.calls == [(data, "Mom", ["en", "sw"])]
     assert spool.clean()
 
 
-def test_upload_consent_must_be_true(client, lib, spool):
-    lib.import_voice = lambda src, name, languages, consent: lib.calls.append(consent) or {}
-    upload(client, consent="yes")
-    assert lib.calls == [False]
-
-
 def test_upload_import_error_is_400(client, lib, spool):
-    def import_voice(src, name, languages, consent):
+    def import_voice(src, name, languages):
         raise RpcError("too_short", "less than 10 s")
     lib.import_voice = import_voice
     r = upload(client)

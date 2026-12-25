@@ -701,8 +701,8 @@ def test_a_dub_stage_is_named_dub_to_narrate_transcribe_and_analyze(dirs, fakes,
 
 
 def test_a_stage_waiting_for_the_model_leaves_dictation_free_and_names_each_holder():
-    """A stage that only waits for the model (a long conversion ahead of it) holds nothing Dictate or Clone's check
-    looks at: both answered busy for the rest of the conversion. Its waiting text follows the model from job to job."""
+    """A stage that only waits for the model (a long conversion ahead of it) holds nothing Dictate looks at: it
+    answered busy for the rest of the conversion. Its waiting text follows the model from job to job."""
     said, stop, inside = [], threading.Event(), threading.Event()
 
     def stage():
@@ -961,7 +961,7 @@ def save(client, aid, **body):
     """Saves as the page does, naming the pick it shows: the latest unless `speaker` and `units` say otherwise."""
     shown = call("analyze.get", id=aid).get("result", {}).get("pick") or {}
     return client.post(f"/api/analyze/{aid}/save", headers=SAME,
-                       json={"name": "Speaker one", "languages": ["en"], "consent": True, **shown} | body)
+                       json={"name": "Speaker one", "languages": ["en"], **shown} | body)
 
 
 MINE = [[0.4, 2.0], [7.5, 11.2], [19.2, 22.4], [29.4, 32.1]]  # 12 s of the user's own choice
@@ -985,30 +985,23 @@ def test_a_pick_nobody_waits_for_leaves_the_current_one(done):
     assert result("analyze.get", id=done["id"])["pick"] == {"speaker": 1, "units": shown["units"]}
 
 
-def test_save_puts_the_pick_in_the_library_as_an_uploaded_voice(client, done, dirs):
+def test_save_puts_the_pick_in_the_library_as_an_uploaded_voice_with_no_consent_box(client, done, dirs):
     assert save(client, done["id"]).status_code == 409  # nothing picked yet
     p = result("analyze.pick", id=done["id"], speaker=1)
+    assert save(client, done["id"], name="  ").json()["error"]["code"] == "empty_name"
     r = save(client, done["id"])
     assert r.status_code == 201, r.text
     v = r.json()
-    assert (v["source"], v["name"], v["languages"], v["consent"]["kind"]) == ("uploaded", "Speaker one", ["en"],
-                                                                             "attestation")
+    assert (v["source"], v["name"], v["languages"]) == ("uploaded", "Speaker one", ["en"])
+    assert "consent" not in v and sorted(f.name for f in (dirs.voices / v["id"]).iterdir()) == [
+        "reference.wav", "voice.json"]
     assert v["duration_s"] == pytest.approx(p["duration_s"], abs=0.1)
-    assert (dirs.voices / v["id"] / "reference.wav").is_file()
-
-
-@pytest.mark.parametrize("consent", [False, None, "true", 1])
-def test_save_needs_the_permission_tick(client, done, dirs, consent):
-    result("analyze.pick", id=done["id"], speaker=1)
-    r = save(client, done["id"], consent=consent)
-    assert r.status_code == 400 and r.json()["error"]["code"] == "consent_required"
-    assert list(dirs.voices.iterdir()) == []
 
 
 def test_save_checks_its_body_and_id(client, done):
     assert client.post(f"/api/analyze/{done['id']}/save", headers=SAME, content=b"[]").status_code == 400
     assert save(client, str(uuid.uuid4())).status_code == 404
-    assert client.post(f"/api/analyze/{done['id']}/save", json={"consent": True}).status_code == 403  # no Origin
+    assert client.post(f"/api/analyze/{done['id']}/save", json={"name": "Speaker one"}).status_code == 403  # no Origin
 
 
 FIRST = "Speaker 1: A says turn 0.\n"

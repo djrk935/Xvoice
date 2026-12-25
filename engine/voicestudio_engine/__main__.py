@@ -7,7 +7,7 @@ if not os.environ.get("VS_MODELS_DIR"):
     sys.exit(2)
 
 # importing registers their methods; this engine never resumes dubs (the server does, at start)
-from . import __version__, analyze, changer, clone, design, dub, models, narrate, rpc, stt, tts  # noqa: E402,F401
+from . import __version__, analyze, changer, design, dub, models, narrate, rpc, stt, tts  # noqa: E402,F401
 
 
 @rpc.register("ping")

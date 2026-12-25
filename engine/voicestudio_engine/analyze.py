@@ -740,18 +740,16 @@ def pick(params, emit):
     return {"units": units, "duration_s": round(len(x) / R44, 3), "warnings": warnings}
 
 
-def save(aid, name, languages, consent, speaker=None, units=None):
+def save(aid, name, languages, speaker=None, units=None):
     """The picked reference into the library as an uploaded voice. `speaker` and `units` are the pick the page
     shows: if another tab (or a pick the page left running) has replaced it since, nothing is saved."""
-    if consent is not True:
-        raise RpcError("consent_required", "Confirm you have permission to clone this voice.")
     with _picked:
         folder, a = _jobs.find(aid)
         if not (folder / "pick.wav").is_file():
             raise RpcError("not_ready", "Choose the segments first.")
         if a.get("pick") != {"speaker": speaker, "units": units}:
             raise RpcError("pick_changed", "These segments were changed in another window. Listen again, then save.")
-        return library.import_voice(folder / "pick.wav", name, languages, True, source="uploaded")
+        return library.import_voice(folder / "pick.wav", name, languages, source="uploaded")
 
 
 # --- the rest of the API ------------------------------------------------------------------------------------------

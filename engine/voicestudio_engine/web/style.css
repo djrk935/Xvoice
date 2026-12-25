@@ -307,18 +307,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--tally); width:
 .chip:has(:focus-visible) { outline: 2px solid var(--tally-ink); outline-offset: 2px; }
 .chip input:focus-visible { outline: none; }
 
-.consent {
-  display: flex; gap: var(--s3); align-items: flex-start;
-  padding: var(--s3) var(--s4);
-  border: 1px solid var(--line); border-radius: var(--r-md);
-  font-size: var(--text-sm); cursor: pointer;
-}
-.consent input { margin-top: 2px; }
-.consent:has(:checked) { border-color: color-mix(in srgb, var(--tally-ink) 45%, transparent); }
-
 .form-error { font-size: var(--text-sm); color: var(--danger); font-weight: 500; }
 .form-error:empty { display: none; }
-form[aria-busy="true"] .field, form[aria-busy="true"] .consent { opacity: 0.6; pointer-events: none; }
+form[aria-busy="true"] .field { opacity: 0.6; pointer-events: none; }
 
 /* Notice: a neutral "needs something first" line, with the way to get it */
 .notice {
@@ -499,24 +490,15 @@ li[data-status="waiting"] .para-text, li[data-status="stopped"] .para-text { col
 .step h2:focus { outline: none; }
 .step-lede { margin-top: calc(-1 * var(--s2)); color: var(--ink-2); max-width: 62ch; }
 .step-actions { display: flex; gap: var(--s2); padding-top: var(--s2); }
-.step-actions .btn-quiet { margin-left: calc(-1 * var(--s3)); }
+.step-actions .btn-quiet:first-child { margin-left: calc(-1 * var(--s3)); }
 .step-actions .btn-primary { margin-left: auto; }
-.phrase {
-  padding: var(--s4) var(--s5); max-width: 40ch;
-  background: var(--sunken); border-radius: var(--r-md);
-  font-size: var(--text-xl); line-height: 1.45; font-weight: 500; letter-spacing: -0.01em; text-wrap: pretty;
-}
 .passage {
   padding: var(--s4) var(--s5); max-width: 62ch;
   background: var(--sunken); border-radius: var(--r-md);
   font-size: var(--text-lg); line-height: 1.6;
 }
-.consent-result { display: grid; gap: var(--s1); }
-.consent-result:has(.rec-status:empty):has(.heard:empty) { display: none; }
 .rec-status.ok { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-weight: 600; }
 .rec-status.ok svg { width: 14px; height: 14px; }
-.heard { font-size: var(--text-sm); color: var(--ink-2); overflow-wrap: anywhere; }
-.heard:empty { display: none; }
 .meter { width: 120px; height: 6px; border-radius: 3px; background: var(--sunken); overflow: hidden; }
 .meter-fill { height: 100%; background: var(--tally); transform-origin: left; transform: scaleX(var(--level, 0)); transition: transform 90ms linear; }
 .record:not([aria-pressed="true"]) ~ .meter { visibility: hidden; }

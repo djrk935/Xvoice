@@ -861,7 +861,7 @@ def start_file(src, voice_id=None, remove_noise=True):
 def test_real_a_take_comes_back_in_the_voice_as_long_marked_and_off_the_clamp(real, said, monkeypatch, cloned):
     import perth
     from mlx_audio.utils import resample_audio
-    voice = library.import_voice(said.target, "Samantha", ["en"], True)["id"] if cloned else None
+    voice = library.import_voice(said.target, "Samantha", ["en"])["id"] if cloned else None
     peaks, converter = [], changer._converter
 
     def watched(reference):

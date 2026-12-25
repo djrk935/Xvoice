@@ -12,6 +12,8 @@ from test_server import BASE, FILE_PART, PORT, SAME, raw_post, web  # noqa: F401
 
 R44, R24 = 44100, 24000
 X264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"]
+# What a dub started before 2026-12-24 keeps in job.json, from the Dub form's consent box
+OLD_CONSENT = {"text": "I have the right to re-voice the people in this file.", "date": "2026-12-23T10:00:00Z"}
 
 
 @pytest.fixture(autouse=True)
@@ -646,7 +648,7 @@ def test_an_audio_job_cut_off_after_decoding_only_deletes_its_source(dirs, fakes
                              "stage": "decode", "progress": 0.0, "waiting": None, "duration_s": LENGTH,
                              "video": None, "spoken": None, "language": None, "target": "es", "review": True,
                              "reviewed": False, "speakers": None, "overruns": [], "warnings": [], "restarts": 0,
-                             "consent": {"text": dub.CONSENT_TEXT, "date": jobs.now()}})
+                             "consent": OLD_CONSENT})
     inside, go = fakes.hold("window", 1)
     assert dub.resume_interrupted() == [folder.name]
     assert inside.wait(10)  # separating
@@ -970,7 +972,7 @@ def job_state(folder, **changes):
     state = {"id": folder.name, "created_at": jobs.now(), "file_name": "a.wav", "status": "error", "stage": "decode",
              "progress": 0.0, "waiting": None, "duration_s": None, "video": None, "spoken": None, "language": None,
              "target": "es", "review": True, "reviewed": False, "speakers": None, "overruns": [], "warnings": [],
-             "restarts": 2, "consent": {"text": dub.CONSENT_TEXT, "date": jobs.now()}}
+             "restarts": 2, "consent": OLD_CONSENT}
     dub._jobs.write(folder, state | changes)
 
 
@@ -1005,16 +1007,35 @@ def client(web, dirs):
         yield c
 
 
-def post_dub(client, src, query="target=es&review=1&consent=1", name="conversation.wav"):
+def post_dub(client, src, query="target=es&review=1", name="conversation.wav"):
     with open(src, "rb") as f:
         return client.post(f"/api/dub?{query}", headers=SAME, files={"file": (name, f, "audio/wav")})
 
 
+def test_a_dub_starts_with_no_consent_box_and_keeps_no_consent_record(client, dirs, fakes):
+    r = post_dub(client, conversation(dirs.renders / "src.wav"))
+    assert r.status_code == 201, r.text
+    jid = r.json()["id"]
+    assert finished(jid)["status"] == "review"
+    assert "consent" not in json.loads((dirs.renders / "dubs" / jid / "job.json").read_text())
+    assert dub.check("es", "", "1") == ("es", None, True)
+
+
+def test_a_dub_started_before_keeps_its_consent_record_and_still_opens_and_exports(client, dirs, fakes):
+    folder, jid = start(dirs)
+    assert finished(jid)["status"] == "done"
+    dub._jobs.update(folder, consent=OLD_CONSENT)  # job.json as a dub started before 2026-12-24 has it
+    d = result("dub.get", id=jid)
+    assert (d["status"], d["consent"]) == ("done", OLD_CONSENT)
+    assert [j["id"] for j in result("dub.list")] == [jid] and result("dub.lines", id=jid)
+    r = client.get(f"/api/dub/{jid}/export?format=wav")
+    assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
+
+
 @pytest.mark.parametrize("query, status, code", [
-    ("target=es", 400, "consent_required"), ("target=es&consent=yes", 400, "consent_required"),
-    ("target=xx&consent=1", 400, "bad_language"), ("target=es&spoken=zz&consent=1", 400, "bad_language"),
-    ("target=es&spoken=es&consent=1", 400, "same_language"), ("target=es&review=yes&consent=1", 400, "bad_params"),
-    ("target=es&consent=1&missing", 409, "model_missing")])
+    ("target=xx", 400, "bad_language"), ("target=es&spoken=zz", 400, "bad_language"),
+    ("target=es&spoken=es", 400, "same_language"), ("target=es&review=yes", 400, "bad_params"),
+    ("target=es&missing", 409, "model_missing")])
 def test_dub_upload_checks_the_query_before_reading_the_body(web, dirs, query, status, code):
     if query.endswith("&missing"):
         (dirs.models / models.TRANSLATOR / ".complete").unlink()
@@ -1043,7 +1064,7 @@ def test_dub_upload_checks_the_query_before_reading_the_body(web, dirs, query, s
 def test_a_dub_upload_the_page_cancels_raises_nothing_and_leaves_no_folder(web, dirs):
     # raised, the disconnect came back as a 500 and uvicorn logged its traceback; an answer to nobody is dropped
     status = asyncio.run(raw_post(server.create_app(PORT), "/api/dub", FILE_PART + b"x" * 5000,
-                                  content_type="multipart/form-data; boundary=b", query=b"target=es&consent=1"))
+                                  content_type="multipart/form-data; boundary=b", query=b"target=es"))
     assert status == 400 and list((dirs.renders / "dubs").iterdir()) == []
 
 
