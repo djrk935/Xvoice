@@ -21,6 +21,8 @@ from .rpc import RpcError, register
 MODEL = "whisper-large-v3-turbo"
 RATE = 16000
 FRAME = 512  # the detector's step: 32 ms
+FADE = 5  # heard frames a fading word lent the lines Whisper made up after it: 3 or 4; real replies it squeezed had 7+
+MAX_RATE = 50  # letters a second of the span of a segment heard in FADE frames or fewer: made-up 50 up, real to 40
 MAX_S = 4 * 3600  # decoded audio is held in memory (64 KB a second); longer files are too_long
 CHUNK_S = 600  # Whisper takes the spectrogram of all it is given at once: chunks bound its memory
 DECODE_TIMEOUT = 600
@@ -145,12 +147,20 @@ def _result(language, audio, speech, segments):
     """The transcript of the segments that cover speech: 0.1 s of it, and for a longer segment a tenth of its length,
     at most 0.25 s. A made-up segment can touch the edge of real speech; a real one can be mostly silence, as Whisper
     starts a window's first segment at 0:00 however late the speech comes. Segments are cut at the end of the audio
-    (Whisper's last window runs past it), and punctuation alone ("." over a tone) is dropped."""
+    (Whisper's last window runs past it), and punctuation alone ("." over a tone) is dropped. So is a line heard in
+    FADE frames or fewer whose letters come at MAX_RATE a second of its span or more: Whisper writes a subtitle line
+    ("To be continued...") into the last moment of the audio or of a chunk, where the last word's fade lends it the
+    speech it needs (measured 2026-12-24). It is caught only while squeezed: with 0.2 s or more of silence after the
+    word, Whisper may give it room. The span is Whisper's, not the speech's (it gave a 1.3 s word after fast talk
+    0.28 s), so a segment heard in more frames than a fade lends is kept however squeezed. A word cut off in loud
+    noise can be heard as little, and is lost."""
     duration, kept = len(audio) / RATE, []
     for s in segments:
         start, end = min(s["start"], duration), min(s["end"], duration)
         heard = speech[int(start * RATE) // FRAME:-(-int(end * RATE) // FRAME)].sum()
-        if heard >= min(8, max(3, (end - start) * RATE / FRAME / 10)) and any(c.isalnum() for c in s["text"]):
+        letters = sum(c.isalnum() for c in s["text"])
+        squeezed = round(end - start, 3) <= letters / MAX_RATE  # to 1 ms: Whisper's 0.02 s grid then compares exactly
+        if heard >= min(8, max(3, (end - start) * RATE / FRAME / 10)) and letters and (heard > FADE or not squeezed):
             kept.append({"start": round(start, 3), "end": round(end, 3), "text": s["text"]})
             if "words" in s:  # transcribe(words=True)
                 kept[-1]["words"] = [{"start": round(min(w["start"], duration), 3),
@@ -193,7 +203,9 @@ def transcribe(audio, language="auto", progress=None, cancelled=None, words=Fals
                 # greedy only: repeated speech fails Whisper's loop check at every temperature, so its hottest try won
                 r = mod.transcribe(audio[a:b], path_or_hf_repo=path, language=language,
                                    condition_on_previous_text=False, temperature=0.0, word_timestamps=words)
-                shift = lambda d, t=a / RATE: dict(d, start=d["start"] + t, end=d["end"] + t)  # the file's times
+                # the file's times, cut at the chunk's end: Whisper's last window runs past it, as past a file's end
+                shift = lambda d, t=a / RATE, e=b / RATE: dict(d, start=min(d["start"] + t, e),
+                                                               end=min(d["end"] + t, e))
                 segments += [dict(shift(s), words=[shift(w) for w in s.get("words", [])]) if words else shift(s)
                              for s in r["segments"]]
         finally:

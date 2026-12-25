@@ -262,6 +262,62 @@ def test_a_segment_running_past_the_end_ends_at_the_end(whisper):
     assert r["text"] == "Hello there." and "00:00:10,000" in r["srt"]
 
 
+@pytest.mark.parametrize("after, end", [(0, 15.6), (0.1, 45.4)], ids=["as found", "with 0.1 s more"])
+def test_a_line_made_up_in_the_last_moment_is_dropped(whisper, after, end):
+    # measured: a Russian take ends 0.1 s after its last word, and Whisper writes "Продолжение следует..." ("To be
+    # continued...") there, running on to 45.4 s; the word's fade lends it the 3 heard frames it needs, and its 18
+    # letters get 0.18 s, or 0.28 s with 0.1 s more silence
+    whisper.segments = [(0.0, 15.42, " Утро."), (15.42, end, " Продолжение следует...")]
+    audio = np.concatenate([seconds(15.48), np.zeros(1920 + int(after * 16000), np.float32)])
+    assert stt.transcribe(audio, "ru")["text"] == "Утро."
+
+
+def test_a_made_up_line_squeezed_by_word_times_is_dropped_though_silence_follows(whisper):
+    # measured with word times, as Dub transcribes: Whisper fits that line into 15.40-15.52 with up to 0.5 s of
+    # silence after the take, so it is judged by its own span, not by the time left in the file
+    whisper.segments = [(0.0, 15.4, " Утро."), (15.4, 15.52, " Продолжение следует...")]
+    audio = np.concatenate([seconds(15.48), np.zeros(int(0.62 * 16000), np.float32)])  # the take, then 0.5 s more
+    assert stt.transcribe(audio, "ru", words=True)["text"] == "Утро."
+
+
+@pytest.mark.parametrize("sentence, reply, span, language", [(" Buenos días.", " Sí.", 0.12, "es"),
+                                                             (" Bonjour.", " Oui.", 0.14, "fr")], ids=["es", "fr"])
+def test_a_quick_reply_right_after_a_sentence_is_kept(whisper, sentence, reply, span, language):
+    # measured: two of the shortest spans Whisper gave real speech, 0.1 s after a sentence, the clip ending right after
+    whisper.segments = [(0.0, 0.9, sentence), (1.02, 1.02 + span, reply)]
+    audio = np.concatenate([seconds(0.9), np.zeros(1600, np.float32), seconds(0.2)])
+    assert stt.transcribe(audio, language)["text"] == (sentence + reply).strip()
+
+
+def test_speech_at_340_words_a_minute_is_kept(whisper):
+    # 66 letters in 2.08 s, 32 a second: macOS say at 340 words a minute
+    text = " I walked slowly along the river, listening to the birds and the sound of the water."
+    whisper.segments = [(0.0, 2.08, text)]
+    assert stt.transcribe(seconds(2.1), "en")["text"] == text.strip()
+
+
+def test_a_long_reply_squeezed_after_fast_talk_is_kept(whisper):
+    # measured: after a passage read at 300 words a minute and a 1 s pause, Whisper's word times gave the 1.29 s
+    # "Vanzelfsprekend." only 0.28 s, 54 letters a second; its 7 heard frames are more than a word's fade lends
+    whisper.segments = [(0.0, 8.7, " Het was een rustige ochtend."), (10.6, 10.88, " Vanzelfsprekend.")]
+    audio = np.concatenate([seconds(8.7), np.zeros(16000, np.float32), seconds(1.29), np.zeros(8000, np.float32)])
+    assert stt.transcribe(audio, "nl", words=True)["text"] == "Het was een rustige ochtend. Vanzelfsprekend."
+
+
+@pytest.mark.parametrize("reply, line, start, end, language", [
+    (" Teşekkürler.", " İzlediğiniz için teşekkür ederim.", 16.48, 17.06, "tr"),
+    (" Teşekkürler.", " İzlediğiniz için teşekkür ederim.", 16.52, 17.1, "tr"),
+    (" Thanks.", " See you next time.", 16.52, 16.8, "en")], ids=["a hair under", "a hair over", "14 letters"])
+def test_a_made_up_line_at_exactly_the_limit_is_dropped_however_the_floats_fall(whisper, reply, line, start, end,
+                                                                                 language):
+    # measured with word times: "Teşekkürler." fades, and Whisper writes "Thank you for watching" in Turkish over the
+    # fade, 29 letters in 0.58 s. Its times are 0.02 s apart, so exactly 50 a second happens; as floats 17.06 - 16.48
+    # is a hair under 0.58, 17.1 - 16.52 a hair over, and 50 * 0.28 a hair over 14
+    whisper.segments = [(15.0, start, reply), (start, end, line)]
+    audio = np.concatenate([seconds(16.6), np.zeros(9600, np.float32)])  # heard 3 or 4 in the fade
+    assert stt.transcribe(audio, language, words=True)["text"] == reply.strip()
+
+
 def test_auto_detects_the_language_where_the_speech_is(whisper):
     # Whisper by itself detects from the first 30 s: a quiet intro made it pick English and translate the Spanish
     whisper.language = "es"
@@ -287,6 +343,17 @@ def test_long_audio_goes_to_whisper_in_chunks(whisper, monkeypatch):
     assert [s["start"] for s in r["segments"]] == pytest.approx(starts, abs=0.001)  # times are the file's
     assert r["text"] == "Hello there. Hello there. Hello there."
     assert seen[1:] == sorted(seen[1:]) and seen[-1] == 1.0  # one progress across all chunks
+
+
+def test_a_line_made_up_at_a_chunk_cut_ends_at_the_cut(whisper, monkeypatch):
+    # measured on a 629 s file: Whisper wrote "To be continued..." in the last moment of the first chunk and ran it
+    # 30 s on, where the next chunk's speech lent it 672 heard frames; cut at its chunk's end, as a file's end cuts it,
+    # it is 18 letters in 0.15 s heard only in the last word's fade
+    monkeypatch.setattr(stt, "CHUNK_S", 60)
+    whisper.segments = [(0.0, 59.82, " Утро."), (59.82, 89.8, " Продолжение следует...")]
+    r = stt.transcribe(seconds(100), "ru")
+    assert len(whisper.calls[0][0]) == 959488  # the first chunk ends at 59.968 s, between two syllables
+    assert r["text"] == "Утро. Утро."
 
 
 def test_transcribe_with_words_keeps_their_times(whisper, monkeypatch):
