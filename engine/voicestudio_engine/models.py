@@ -97,7 +97,13 @@ def _installed(mid):
 
 
 def _size(path):
-    return sum(f.stat().st_size for f in Path(path).rglob("*") if f.is_file())
+    total = 0
+    for f in Path(path).rglob("*"):
+        try:
+            total += f.stat().st_size if f.is_file() else 0
+        except FileNotFoundError:  # the hub renamed a .incomplete file since the listing
+            pass
+    return total
 
 
 def snapshot_download(**kwargs):
@@ -152,8 +158,11 @@ def download(params, emit):
 
     def watch():  # byte progress = bytes on disk; works whatever the hub library reports
         while not done.wait(0.5):
-            if dest.exists():
-                emit(min(0.99, _size(dest) / spec.approx_bytes), "Downloading")
+            try:
+                if dest.exists():
+                    emit(min(0.99, _size(dest) / spec.approx_bytes), "Downloading")
+            except OSError:  # a poll caught in the hub's own moves (a folder gone mid-walk): the next one counts
+                pass
 
     # Started before the lock, so a caller waiting on another tab's download also sees real progress.
     watcher = threading.Thread(target=watch, daemon=True)

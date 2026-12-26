@@ -568,7 +568,6 @@ def speech(tmp_path_factory):
             "me3": ffmpeg(d / "me3.wav", "-i", me, "-i", me, "-i", me, "-filter_complex", "concat=n=3:v=0:a=1"),
             "clip": ffmpeg(d / "clip.mp4", "-f", "lavfi", "-i", "color=c=gray:size=64x64:rate=10", "-i", me,
                            "-c:v", "mpeg4", "-shortest"),
-            "silence": ffmpeg(d / "silence.wav", "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono", "-t", "3"),
             "wav16k": ffmpeg(d / "me16k.wav", "-i", me, "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le"),
             # the speech (14.7 s), then silence to 31 s / 20 s of quiet room noise: the last window has no speech
             "then silence": ffmpeg(d / "me31.wav", "-i", me, "-af", "apad=whole_dur=31"),
@@ -662,8 +661,19 @@ def test_real_video(real_model, speech):
 
 
 @pytest.mark.model
-def test_real_silence_does_not_hallucinate(real_model, speech):
-    assert stt.transcribe(speech["silence"])["text"] == ""  # not "Thank you."
+@pytest.mark.parametrize("kind", ["silence", "chord with tremolo"])
+def test_real_nothing_whisper_makes_up_over_no_speech_is_kept(real_model, sounds, kind, monkeypatch):
+    # made to run, as it does over a file's quiet stretches: it wrote "Thank you." / "The" here (measured 2026-12-25)
+    real = stt._speech
+
+    def one_frame_heard(audio):
+        speech, level = real(audio)
+        assert not speech.any()
+        speech[-1] = True
+        return speech, level
+    monkeypatch.setattr(stt, "_speech", one_frame_heard)
+    audio = np.zeros(3 * 16000, np.float32) if kind == "silence" else sounds[kind]
+    assert stt.transcribe(audio, "en")["text"] == ""
 
 
 @pytest.mark.model

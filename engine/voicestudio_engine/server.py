@@ -1,5 +1,6 @@
 """Localhost web server: the browser UI talks to the engine through here. See the plan's "API contract"."""
 import asyncio
+import contextlib
 import fcntl
 import io
 import json
@@ -29,9 +30,11 @@ from . import __version__, analyze, changer, design, dub, models, narrate, rpc, 
 from .rpc import RpcError
 
 WEB_DIR = Path(__file__).parent / "web"
-MAX_UPLOAD = 500 * 1024 * 1024
-MAX_STT = 50 * 1024 * 1024
-MAX_ANALYZE = 4 * 1024 ** 3
+# a file's own bytes, in decimal units as Finder shows sizes: "500 MB" is 500,000,000 bytes
+MAX_UPLOAD = 500_000_000
+MAX_STT = 50_000_000
+MAX_ANALYZE = 4_000_000_000
+MAX_FIELDS = 1_000_000  # what a form may hold beside its file: other fields (64 KB each at most) and boundaries
 
 
 @rpc.register("ping")
@@ -118,7 +121,7 @@ def _ndjson(run, on_close=lambda: None):
 async def _receive_file(request, dest, limit=None, too_large="That file is over 500 MB."):
     """Streams a multipart form's `file` part into `dest`; other fields are kept in memory (64 KB each).
     Returns the text fields, plus the file's own name as "filename", or an error response (400 bad form or a client
-    gone mid-upload, 413 over `limit` bytes, MAX_UPLOAD if None)."""
+    gone mid-upload, 413 a file over `limit` bytes, MAX_UPLOAD if None, or over MAX_FIELDS bytes beside it)."""
     bad = _error("bad_params", "expected a form with a file", 400)
     ctype, opts = parse_options_header(request.headers.get("content-type"))
     if ctype != b"multipart/form-data" or not opts.get(b"boundary"):
@@ -158,12 +161,12 @@ async def _receive_file(request, dest, limit=None, too_large="That file is over 
                 "on_header_value": lambda d, s, e: hvalue.extend(d[s:e]), "on_header_end": on_header_end,
                 "on_headers_finished": on_headers_finished, "on_part_data": on_part_data,
                 "on_part_end": on_part_end})
-            size = 0
+            size, limit = 0, limit or MAX_UPLOAD
             async for chunk in request.stream():
                 size += len(chunk)
-                if size > (limit or MAX_UPLOAD):
-                    return _error("file_too_large", too_large, 413)
                 parser.write(chunk)
+                if out.tell() > limit or size - out.tell() > MAX_FIELDS:
+                    return _error("file_too_large", too_large, 413)
             parser.finalize()
         except (ValueError, ClientDisconnect):  # raised, a cancelled upload is logged as an error with its traceback
             return bad
@@ -174,7 +177,15 @@ def create_app(port):
     if os.environ.get("VS_ENGINE_DEBUG") == "1":
         from . import debug  # noqa: F401
     web = WEB_DIR
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    file_jobs = []  # each /api/transcribe's upload folder, from upload done to transcription over (waiting included)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app):
+        yield
+        for tmp in list(file_jobs):  # a stop: the process ends before a transcription still at work removes its upload
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.add_middleware(Guard, port=port)
 
     @app.post("/api/rpc")
@@ -206,8 +217,6 @@ def create_app(port):
                 return _error(e.code, str(e), 400)
         return JSONResponse(voice, 201)
 
-    file_jobs = []  # one entry per /api/transcribe from upload done to transcription over (waiting included)
-
     @app.post("/api/transcribe")
     async def transcribe_file(request: Request):
         tmp = tempfile.mkdtemp()
@@ -230,10 +239,10 @@ def create_app(port):
                     msg = {"error": {"code": "internal", "message": str(e)}}
                 finally:
                     shutil.rmtree(tmp, ignore_errors=True)  # before the final line, so it is gone once it arrives
-                    file_jobs.pop()
+                    file_jobs.remove(tmp)
                 send(msg)
 
-            file_jobs.append(True)
+            file_jobs.append(tmp)
             # Unlike /api/rpc downloads, a closed tab stops the work: nobody is left to read the transcript.
             response, started = _ndjson(run, on_close=cancel.set), True
             return response
@@ -253,7 +262,7 @@ def create_app(port):
                 if (w.getnchannels(), w.getsampwidth(), w.getframerate()) != (1, 2, 16000):
                     raise wave.Error
                 pcm = w.readframes(w.getnframes())
-        except (wave.Error, EOFError):
+        except (wave.Error, EOFError, RuntimeError):  # RuntimeError: a chunk that runs past the RIFF chunk
             return _error("bad_audio", "Send 16-bit PCM mono WAV at 16 kHz.", 400)
         # never queue dictation behind a long file or an analysis; another dictation clip is short, so wait for it
         if file_jobs or models.analyzing.locked():
@@ -534,7 +543,8 @@ def main():
     from . import library, models  # noqa: F401  (register their RPC methods)
 
     port = int(os.environ.get("VS_PORT") or 8765)
-    server = uvicorn.Server(uvicorn.Config(create_app(port), host="127.0.0.1", port=port))
+    # a stop cuts the streams still open after 2 s; uvicorn would wait for them (a model download's: minutes)
+    server = uvicorn.Server(uvicorn.Config(create_app(port), host="127.0.0.1", port=port, timeout_graceful_shutdown=2))
     if os.environ.get("VS_NO_BROWSER") != "1":
         def open_when_up():
             while not server.started:
@@ -551,5 +561,8 @@ def main():
             dub.resume_interrupted()
         dub._jobs.resuming = True  # until then, a dub about to go on is not reported interrupted
         threading.Thread(target=resume_when_up, daemon=True).start()
-    server.run()
-    dub._jobs.quit()  # a normal stop (Quit, ^C, the app gone): the next start counts no crash for the running dub
+    try:
+        server.run()
+    except KeyboardInterrupt:  # ^C, raised again once uvicorn has stopped: never wait for threads still at work
+        os._exit(130)
+    dub._jobs.quit()  # the app gone: the next start counts no crash for the running dub; a signal never gets here

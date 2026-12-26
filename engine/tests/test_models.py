@@ -1,5 +1,6 @@
 import dataclasses, hashlib, io, os, subprocess, sys, threading, time, types, zipfile
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 import pytest
 
 from voicestudio_engine import models, rpc
@@ -232,6 +233,43 @@ def held_download(monkeypatch):
     yield types.SimpleNamespace(release=release, thread=first)
     release.set()
     first.join()
+
+
+def test_size_skips_a_file_gone_since_the_listing(models_dir, monkeypatch):
+    # the hub renames each .incomplete file once it is done, at any moment of a poll
+    (models_dir / "a.bin").write_bytes(b"x" * 10)
+    (models_dir / "b.incomplete").write_bytes(b"x" * 5)
+    real = Path.is_file
+
+    def is_file(self):
+        found = real(self)
+        if self.suffix == ".incomplete":
+            self.unlink()  # renamed right after the check, as far as this listing goes
+        return found
+    monkeypatch.setattr(Path, "is_file", is_file)
+    assert models._size(models_dir) == 10
+
+
+def test_progress_goes_on_after_a_poll_fails(monkeypatch):
+    # a failed poll stopped the progress thread: the bar froze for the rest of the download
+    real, polls = models._size, []
+
+    def size(path):
+        polls.append(path)
+        if len(polls) == 1:
+            raise FileNotFoundError(path)
+        return real(path)
+
+    def download(**kwargs):
+        fake_download()(**kwargs)
+        deadline = time.time() + 5
+        while len(polls) < 2 and time.time() < deadline:
+            time.sleep(0.05)
+        return kwargs["local_dir"]
+    monkeypatch.setattr(models, "_size", size)
+    monkeypatch.setattr(models, "snapshot_download", download)
+    resp, events = call("models.download", {"id": "whisper-large-v3-turbo"})
+    assert "result" in resp and "Downloading" in [e["message"] for e in events]
 
 
 def test_list_reports_a_download_in_progress(held_download):

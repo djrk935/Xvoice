@@ -1,6 +1,7 @@
 """Test-only methods, registered when VS_ENGINE_DEBUG=1."""
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from .rpc import register
 
@@ -19,7 +20,8 @@ def _progress(params, emit):
 
 @register("debug.sleep")
 def _sleep(params, emit):
-    time.sleep(params.get("seconds", 1))
+    with ThreadPoolExecutor(1) as pool:  # a pool's thread, as a model download's: the interpreter waits for it at exit
+        pool.submit(time.sleep, params.get("seconds", 1)).result()
     return {}
 
 

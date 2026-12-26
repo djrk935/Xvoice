@@ -1,4 +1,5 @@
-import asyncio, contextlib, gc, json, os, stat, subprocess, sys, tempfile, threading, time, types, uuid, webbrowser
+import asyncio, contextlib, gc, json, os, signal, socket, stat, subprocess, sys, tempfile, threading, time, types, uuid
+import urllib.request, webbrowser
 import numpy as np
 import pytest
 import uvicorn
@@ -284,6 +285,25 @@ def test_oversize_upload_is_413_and_leaves_nothing(client, lib, spool, monkeypat
     assert spool.clean()
 
 
+@pytest.mark.parametrize("extra, status", [(0, 201), (1, 413)])
+def test_the_upload_limit_is_the_file_s_own_size(client, lib, spool, monkeypatch, extra, status):
+    # as the page checks it, in decimal units as Finder shows sizes: the form's other bytes don't count
+    limits = server.MAX_UPLOAD, server.MAX_ANALYZE
+    monkeypatch.setattr(server, "MAX_UPLOAD", 1000)
+    lib.import_voice = lambda src, name, languages: {"id": VID, "bytes": src.stat().st_size}
+    r = upload(client, b"x" * (1000 + extra))
+    assert r.status_code == status and (status == 413 or r.json()["bytes"] == 1000)
+    assert spool.clean() and limits == (500_000_000, 4_000_000_000)
+
+
+def test_a_form_far_bigger_than_its_file_is_413(client, lib, spool):
+    # its other fields are 64 KB each at most and held in memory, but nothing limits how many there are
+    lib.import_voice = lambda *a: pytest.fail("must not import")
+    r = upload(client, b"x" * 10, **{f"f{i}": "x" * 60_000 for i in range(server.MAX_FIELDS // 60_000 + 1)})
+    assert r.status_code == 413 and r.json()["error"]["code"] == "file_too_large"
+    assert spool.clean()
+
+
 @pytest.mark.parametrize("kw", [{"data": {"name": "Mom"}}, {"json": {"name": "Mom"}}, {"content": b"junk"}])
 def test_upload_without_file_is_bad_params(client, lib, spool, kw):
     lib.import_voice = lambda *a: pytest.fail("nothing to import")
@@ -498,7 +518,9 @@ def test_stt_under_0_3_s_is_empty_without_the_model(client, whisper):
 
 @pytest.mark.parametrize("data", [wav_bytes(1, rate=44100), wav_bytes(1, rate=48000), wav_bytes(1, channels=2),
                                   wav_bytes(1, width=1), wav_bytes(1, width=4), b"not a wav file at all", b"",
-                                  wav_bytes(1)[:30]])
+                                  wav_bytes(1)[:30],
+                                  # its fmt chunk runs past the RIFF chunk: wave raises RuntimeError
+                                  wav_bytes(1)[:16] + (1 << 20).to_bytes(4, "little") + wav_bytes(1)[20:]])
 def test_stt_wrong_format_is_bad_audio(client, whisper, data):
     r = dictate(client, data)
     assert r.status_code == 400 and r.json()["error"]["code"] == "bad_audio"
@@ -506,11 +528,14 @@ def test_stt_wrong_format_is_bad_audio(client, whisper, data):
 
 
 def test_stt_over_50_mb_is_413(client, whisper, monkeypatch):
-    assert server.MAX_STT == 50 * 1024 * 1024
-    monkeypatch.setattr(server, "MAX_STT", 1000)
-    r = dictate(client, wav_bytes(1))
+    assert server.MAX_STT == 50_000_000
+    body = wav_bytes(1)
+    monkeypatch.setattr(server, "MAX_STT", len(body))
+    assert dictate(client, body).status_code == 200  # exactly the limit
+    monkeypatch.setattr(server, "MAX_STT", len(body) - 1)
+    r = dictate(client, body)
     assert r.status_code == 413 and r.json()["error"]["code"] == "file_too_large"
-    assert whisper.calls == []
+    assert len(whisper.calls) == 1
 
 
 def test_stt_is_busy_while_a_file_transcribes(client, whisper, spool):
@@ -574,10 +599,26 @@ def test_audio_404_for_non_uuid(client, voice):
     assert r.json()["error"]["code"] == "not_found"
 
 
-@pytest.mark.parametrize("path", ["/api/voices/..%2F..%2Fetc/audio", "/api/voices/../../etc/audio",
-                                  "/api/voices/%2E%2E/audio"])
-def test_audio_404_for_path_traversal(client, voice, path):
-    assert client.get(path).status_code == 404
+def test_audio_404_for_path_traversal(client, tmp_path, monkeypatch):
+    # %2E%2E reaches the route as the id "..": the real library must refuse the voice-like folder above it
+    monkeypatch.setenv("VS_VOICES_DIR", str(tmp_path / "voices"))
+    (tmp_path / "voices").mkdir()
+    (tmp_path / "reference.wav").write_bytes(b"RIFF outside")
+    (tmp_path / "voice.json").write_text(json.dumps({"id": "..", "name": "Outside", "created_at": "x"}))
+    r = client.get("/api/voices/%2E%2E/audio")
+    assert r.status_code == 404 and r.json()["error"]["code"] == "not_found"  # the route's answer, not the router's
+
+
+def test_debug_methods_are_unknown_without_the_debug_switch():
+    # HANDLERS is global, and tests here load debug.py: only a fresh process shows what a real engine has
+    code = ("import json; from fastapi.testclient import TestClient; from voicestudio_engine import library, models, "
+            "rpc, server; c = TestClient(server.create_app(8799), base_url='http://127.0.0.1:8799'); "
+            "r = c.post('/api/rpc', json={'method': 'debug.env', 'params': {'name': 'HOME'}}, "
+            "headers={'Origin': 'http://127.0.0.1:8799'}); "
+            "print(json.dumps([r.json(), [m for m in rpc.HANDLERS if m.startswith('debug.')]]))")
+    env = {k: v for k, v in os.environ.items() if k != "VS_ENGINE_DEBUG"}
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [{"error": {"code": "unknown_method", "message": "debug.env"}}, []]
 
 
 # --- Launcher ----------------------------------------------------------------
@@ -647,6 +688,50 @@ def test_main_moves_narrations_untouched_for_7_days_to_the_trash(launch, tmp_pat
     server.main()
     assert [p.name for p in renders.iterdir() if p.is_dir()] == [recent.name]  # beside the engine's lock file
     assert [p.name for p in (tmp_path / "trash").iterdir()] == [f"narration-{old.name}"]
+
+
+def answers(url):
+    try:
+        with urllib.request.urlopen(url, timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM], ids=["SIGINT", "SIGTERM"])
+@pytest.mark.parametrize("path, body, headers", [
+    ("/api/rpc", b'{"method": "debug.sleep", "params": {"seconds": 60}}', {}),
+    ("/api/transcribe", multipart(wav_bytes(1)), {"Content-Type": "multipart/form-data; boundary=b"})],
+    ids=["rpc", "transcription"])
+def test_a_signal_stops_the_engine_while_a_stream_is_open(tmp_path, sig, path, body, headers):
+    # uvicorn waited for open streams to end, and the interpreter for a download's pool threads (debug.sleep's); a
+    # transcription's own thread, still decoding when the engine ended, never removed its upload (up to 500 MB)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    base, tmp, ffmpeg = f"http://127.0.0.1:{port}", tmp_path / "tmp", tmp_path / "ffmpeg"
+    tmp.mkdir()
+    ffmpeg.write_text("#!/bin/sh\nexec sleep 10\n")  # a decode that outlasts the 2 s the engine gives open streams
+    ffmpeg.chmod(0o755)
+    (tmp_path / "VS_MODELS_DIR" / stt.MODEL).mkdir(parents=True)
+    (tmp_path / "VS_MODELS_DIR" / stt.MODEL / ".complete").touch()
+    env = dict(os.environ, VS_PORT=str(port), VS_NO_BROWSER="1", VS_ENGINE_DEBUG="1", HOME=str(tmp_path),
+               TMPDIR=str(tmp), VS_FFMPEG=str(ffmpeg),
+               **{k: str(tmp_path / k) for k in ("VS_MODELS_DIR", "VS_VOICES_DIR", "VS_RENDERS_DIR", "VS_TRASH_DIR")})
+    env.pop("VS_PARENT_PID", None)
+    p = subprocess.Popen([sys.executable, "-c", "from voicestudio_engine.server import main; main()"], env=env,
+                         start_new_session=True)  # its group: the stand-in ffmpeg goes with it below
+    try:
+        assert wait_for(lambda: answers(base), 30)
+        with urllib.request.urlopen(urllib.request.Request(  # back once the stream's headers are: it is open
+                f"{base}{path}", body, {"Origin": base, **headers})):
+            p.send_signal(sig)
+            p.wait(5)
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+    assert list(tmp.rglob("upload")) == []
 
 
 def test_parent_watch_stops_the_server():
