@@ -8,6 +8,7 @@ import WebKit
     nonisolated static let nativeClassScript = "document.documentElement.classList.add('native');"
     /// `?.`: a page from before Quit's save has no beforeQuit
     nonisolated static let beforeQuitScript = "await window.\(messageHandler)?.beforeQuit?.()"
+    nonisolated static let rememberDictationScript = "window.\(messageHandler)?.rememberDictation(text)"
 
     @ObservationIgnored public let webView: WKWebView
     /// The tool the page shows; nil until the page first says.
@@ -76,7 +77,7 @@ import WebKit
             pendingDictations.append(text)
             return
         }
-        _ = try? await webView.callAsyncJavaScript("window.voiceStudio?.rememberDictation(text)",
+        _ = try? await webView.callAsyncJavaScript(Self.rememberDictationScript,
                                                    arguments: ["text": text], contentWorld: .page)
     }
 

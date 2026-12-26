@@ -29,8 +29,22 @@ const PLAIN = {
   cancelled: 'Transcription cancelled.',
   too_long: 'That file is longer than 4 hours. Split it into shorter parts and transcribe each one.',
   bad_audio: 'The recording reached Voice Studio in a form it can’t read. Reload the page and try again.',
+  model_missing: 'A model this needs isn’t on this Mac. Download it once in Models, then try again.',
+  not_ready: 'That isn’t ready yet. Wait for it to finish, then try again.',
+  text_too_long: 'That text is too long. Shorten it, then try again.',
+  empty_text: 'There’s no text to speak. Type some, then try again.',
+  not_enough_speech: 'There isn’t enough clean speech to clone. Choose other segments, or another speaker.',
+  no_speech: 'No speech found in that file.',
+  cannot_resume: 'That can’t go on from where it stopped. Add the file again.',
+  same_language: 'The file is already in that language. Choose another one.',
+  pick_changed: 'That was changed in another window. Check it, then try again.',
+  mux_failed: 'Voice Studio couldn’t write the video. Try again.',
+  interrupted: 'Voice Studio was closed while this ran. Start it again.',
+  download_failed: 'Check the internet connection, then retry.',
+  description_required: 'Describe the voice, or pick a gender, age, pitch or pace.',
+  description_too_long: 'Use a description of 500 characters or fewer.',
 };
-const MAX_UPLOAD = 500 * 1024 * 1024;
+const MAX_UPLOAD = 500_000_000; // decimal, as Finder counts: "500 MB"
 const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.6v8.8a.6.6 0 0 0 .9.5l7-4.4a.6.6 0 0 0 0-1l-7-4.4a.6.6 0 0 0-.9.5z" fill="currentColor"/></svg>';
 const PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.8" height="9" rx=".6" fill="currentColor"/><rect x="9.2" y="3.5" width="2.8" height="9" rx=".6" fill="currentColor"/></svg>';
@@ -39,8 +53,10 @@ const listOf = (items) => new Intl.ListFormat('en', { type: 'conjunction' }).for
 class Failure extends Error {
   constructor(err = {}) { super(err.message || 'Something went wrong.'); this.code = err.code; }
 }
-const plain = (e) => PLAIN[e.code] || e.message;
-const bytes = (n) => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(1)} MB`;
+// A code with no sentence (internal, unknown_method, unknown_model, a new one): its raw message is for the console
+const plain = (e) => PLAIN[e.code] || (console.error(e), 'Voice Studio hit a problem it didn’t expect. Try again.');
+// Rounded up, each unit from where the one below would show 1000: a file over a limit never shows as at it
+const bytes = (n) => n > 999_900_000 ? `${(Math.ceil(n / 1e8) / 10).toFixed(1)} GB` : n > 999_000 ? `${(Math.ceil(n / 1e5) / 10).toFixed(1)} MB` : `${Math.ceil(n / 1e3)} KB`;
 
 // POST /api/rpc answers NDJSON: event lines (progress, or the handler's own), then one {result} or {error} line.
 async function rpc(method, params = {}, onProgress, { onEvent, signal, keepalive } = {}) {
@@ -74,12 +90,14 @@ function announce(text) {
 }
 
 function banner(host, text, retry) {
+  const had = host.contains(document.activeElement); // a focused Retry replaced by another banner's: focus goes to the new one
   host.replaceChildren();
   if (!text) return;
   const box = h('div', { className: 'banner' }, h('p', { textContent: text }),
     h('button', { type: 'button', className: 'btn', textContent: 'Retry', onclick: retry }));
   box.setAttribute('role', 'alert');
   host.append(box);
+  if (had) $('.btn', box).focus();
 }
 
 /* Routing */
@@ -124,6 +142,11 @@ function route(moveFocus) {
   if (moveFocus) $('h1', screen).focus();
 }
 window.addEventListener('hashchange', () => route(true));
+// A route change under an open dialog (Back, the Mac app's sidebar) hides its opener: on close, the title takes focus
+document.addEventListener('close', () => {
+  const a = document.activeElement;
+  if (a === document.body || !a?.checkVisibility()) $('.screen:not([hidden]) h1').focus();
+}, true);
 // The skip link must not go through the router: "#main" isn't a route and would land on the library.
 $('.skip').addEventListener('click', (e) => { e.preventDefault(); $('.screen:not([hidden]) h1').focus(); });
 
@@ -139,9 +162,9 @@ async function loadModels() {
     const [list, langs] = await Promise.all([rpc('models.list'), rpc('tts.languages').catch(() => [])]);
     models = list;
     hqLanguages = listOf(langs.filter((l) => l.backend === 'torch').map((l) => l.name));
-    banner($('#models-banner'));
+    if ($('#models-banner .btn')?.onclick === loadModels) banner($('#models-banner')); // its own; a download's failure stays
   } catch (e) {
-    banner($('#models-banner'), `The engine didn’t list the models. ${plain(e)}`, loadModels);
+    banner($('#models-banner'), `The models didn’t load. ${plain(e)}`, loadModels);
     return;
   }
   renderModels();
@@ -157,7 +180,7 @@ function setProgress(bar, f) {
 }
 
 function statusCell(m) {
-  if (m.installed) return h('span', { className: 'installed', innerHTML: `${CHECK}Installed` });
+  if (m.installed) return h('span', { className: 'installed', tabIndex: -1, innerHTML: `${CHECK}Installed` });
   if (downloads.has(m.id)) {
     const bar = h('div', { className: 'progress', tabIndex: -1 },
       h('div', { className: 'progress-track' }, h('div', { className: 'progress-fill' })), h('span', { className: 'progress-pct' }));
@@ -171,6 +194,7 @@ function statusCell(m) {
 }
 
 function renderModels() {
+  const kept = document.activeElement?.closest('#models-body tr')?.dataset.id; // its control is replaced: focus the new one
   $('#models-body').replaceChildren(...models.map((m) => {
     const tr = h('tr', {},
       h('td', {}, h('div', { className: 'model-name', textContent: m.name }),
@@ -182,6 +206,7 @@ function renderModels() {
     tr.dataset.id = m.id;
     return tr;
   }));
+  if (kept) $(`tr[data-id="${kept}"] td:last-child > *`)?.focus();
 }
 
 async function download(id, reattach = false) {
@@ -200,11 +225,13 @@ async function download(id, reattach = false) {
     });
   } catch (e) { failure = e; }
   downloads.delete(id);
-  await loadModels(); // the engine, not this tab, says what is installed; this also clears old banners
+  await loadModels(); // the engine, not this tab, says what is installed
+  renderModels(); // the list may not have loaded (the engine gone): the bar still gives way
   if (!failure) { announce(`${name} is installed.`); return; }
   console.error(failure);
   announce('');
-  banner($('#models-banner'), `Couldn’t download ${name}. ${failure.code === 'download_failed' ? 'Check the internet connection, then retry.' : plain(failure)}`, () => download(id));
+  banner($('#models-banner'), `Couldn’t download ${name}. ${plain(failure)}`, () => download(id));
+  if (document.activeElement?.closest('#models-body tr')?.dataset.id === id) $('#models-banner .btn').focus();
 }
 
 /* Voice Library */
@@ -687,7 +714,7 @@ function micProblem(e, instead = '') { // instead: what the page offers without 
   }
   if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') return 'No microphone found. Connect one, or choose an input in System Settings › Sound, then try again.';
   if (e.name === 'NotReadableError') return 'The microphone is in use by another app or can’t start. Close that app, then try again.';
-  return `The microphone didn’t start. ${e.message || ''}`.trim();
+  return `The microphone didn’t start. ${plain(e)}`;
 }
 
 async function startTake(hold) {
@@ -800,6 +827,7 @@ const spaceTalks = () => {
 };
 document.addEventListener('keydown', (e) => {
   if (e.code !== 'Space' || !spaceTalks()) return;
+  if (take && !take.hold && document.activeElement === dc.rec) return; // started by click or Enter: Space clicks Record, which stops it
   e.preventDefault();
   if (!e.repeat && !take) startTake(true);
 });
@@ -845,12 +873,16 @@ function when(at) {
 }
 
 function renderHistory() {
+  const seen = new Map();
   $('#dc-history').replaceChildren(...dictations.map((it) => {
-    const stamp = when(it.at);
+    // Buttons named apart: two in one minute by their first words, and the same words by a number
+    const stamp = when(it.at), name = `${stamp}, ${dsFirstWords(it.text)}`;
+    const nth = (seen.get(name) || 0) + 1, label = nth > 1 ? `${name} (${nth})` : name;
+    seen.set(name, nth);
     const copy = h('button', { type: 'button', className: 'btn btn-quiet', textContent: 'Copy', onclick: () => copyText(it.text, 'the dictation') });
     const del = h('button', { type: 'button', className: 'btn btn-quiet btn-danger', textContent: 'Delete', onclick: () => deleteDictation(it.id) });
-    copy.setAttribute('aria-label', `Copy, ${stamp}`);
-    del.setAttribute('aria-label', `Delete, ${stamp}`);
+    copy.setAttribute('aria-label', `Copy, ${label}`);
+    del.setAttribute('aria-label', `Delete, ${label}`);
     const li = h('li', { className: 'history-item' }, h('time', { dateTime: new Date(it.at).toISOString(), textContent: stamp }),
       h('p', { className: 'history-text', textContent: it.text }), h('div', { className: 'history-actions' }, copy, del));
     li.dataset.id = it.id;
@@ -889,7 +921,7 @@ const nr = { form: $('#nr-form'), text: $('#nr-text'), count: $('#nr-count'), li
   player: $('#nr-player'), exportError: $('#nr-export-error') };
 const MAX_TEXT = 20000;
 // The engine's own sentences for these codes: the shared ones speak of voices and Transcribe
-const nrPlain = (e) => (['not_found', 'busy', 'cancelled'].includes(e.code) ? e.message : plain(e));
+const nrPlain = (e) => (['not_found', 'busy', 'cancelled', 'text_too_long'].includes(e.code) ? e.message : plain(e));
 let ttsLangs = new Map();   // code -> what tts.languages says about it
 let installed = new Map();  // model id -> { name, installed }
 let nrVoice = '';           // the voice picked: a library id, or '' for Studio Default
@@ -1598,7 +1630,7 @@ const an = { notice: $('#an-notice'), form: $('#an-form'), file: $('#an-file'), 
   speakers: $('#an-speakers'), chosen: $('#an-chosen'), pickStatus: $('#an-pick-status'), units: $('#an-units'),
   total: $('#an-total'), warnings: $('#an-warnings'), more: $('#an-more'), add: $('#an-add'), saveForm: $('#an-save-form'),
   name: $('#an-name'), langs: $('#an-langs'), save: $('#an-save'), saveError: $('#an-save-error') };
-const MAX_ANALYZE = 4 * 1024 ** 3;
+const MAX_ANALYZE = 4_000_000_000; // "4 GB", as MAX_UPLOAD
 const STAGES = { decode: 'Reading the file', separate: 'Separating the voices', speakers: 'Finding the speakers',
   transcribe: 'Transcribing', score: 'Scoring each speaker’s speech' };
 const AN_PLAIN = {
@@ -2454,8 +2486,6 @@ const ds = { notice: $('#ds-notice'), banner: $('#ds-banner'), form: $('#ds-form
   library: $('#ds-library'), new: $('#ds-new') };
 const DS_MAX = 500, DS_CHOICES = ['gender', 'age', 'pitch', 'pace'];
 const DS_PLAIN = {
-  description_required: 'Describe the voice, or pick a gender, age, pitch or pace.',
-  description_too_long: 'Use a description of 500 characters or fewer.',
   bad_language: 'Voice Studio can’t design a voice in that language. Choose another one.',
   not_found: 'That design is no longer on this Mac. Designs are moved to the Trash after 7 days.',
   interrupted: 'Voice Studio was closed while this ran. Generate again.',
@@ -2517,7 +2547,7 @@ function dsValidate() {
   const n = [...ds.text.value.trim()].length, over = n > DS_MAX; // characters as the engine counts them, trimmed
   ds.count.textContent = `${n} / ${DS_MAX}`;
   ds.count.classList.toggle('over', over);
-  const limit = over ? DS_PLAIN.description_too_long : '';
+  const limit = over ? PLAIN.description_too_long : '';
   if (ds.limit.textContent !== limit) ds.limit.textContent = limit; // an alert: set once, not per key
   ds.go.disabled = over || !ds.lang.value || !(n || DS_CHOICES.some((k) => ds.form.elements[`ds-${k}`].value));
   const need = dsNeed();
@@ -3050,6 +3080,7 @@ async function duOpen(id) {
   clearTimeout(duTimer);
   let a;
   try {
+    await duSaving; // the saves on their way (one kept from the last visit, too) land before the dub is read
     a = await rpc('dub.get', { id });
   } catch (e) {
     if (duId !== id || current !== 'dub') return;
@@ -3367,13 +3398,51 @@ function duFlush(leaving) {
   const speakers = [...duPending.names].map(([k, name]) => ({ id: k, name }));
   duPending.lines.clear();
   duPending.names.clear();
-  if (id && (lines.length || speakers.length)) duSaving = leaving ? duEdit(id, lines, speakers, true) : duSaving.then(() => duEdit(id, lines, speakers));
+  if (id && (lines.length || speakers.length) && !duStash(id, lines, speakers, leaving)) {
+    duSaving = leaving ? duEdit(id, lines, speakers, true) : duSaving.then(() => duEdit(id, lines, speakers));
+  }
   return duSaving;
 }
 addEventListener('pagehide', () => duFlush(true)); // a reload or a closed tab within 800 ms of the last key
 // The Mac app's Quit, which fires no pagehide, waits for this before it stops the engine. In turn, so no older save
 // lands after it, and not kept alive: the page stays open, and keepalive refuses a body over 64 KB
 function beforeQuit() { return duFlush(); }
+
+const DU_UNSAVED = 'voicestudio.dub.unsaved.'; // + the dub's id: a leaving save too big to keep alive, for the next load
+function duStash(id, lines, speakers, leaving) {
+  const key = DU_UNSAVED + id;
+  try {
+    const big = leaving && new TextEncoder().encode(JSON.stringify({ method: 'dub.edit', params: { id, lines, speakers } })).length > 60000;
+    const kept = JSON.parse(localStorage.getItem(key)) || (big ? { lines: {}, names: {} } : null);
+    if (!kept) return false;
+    // Merged over an older one, each with the text it replaces; any other save takes its own out: no older text comes back
+    for (const { n, translation } of lines) if (big) kept.lines[n] = [translation, duLines?.find((l) => l.n === n)?.translation ?? null]; else delete kept.lines[n];
+    for (const { id: k, name } of speakers) if (big) kept.names[k] = [name, duData?.speakers?.find((s) => s.id === k)?.name ?? null]; else delete kept.names[k];
+    if (Object.keys(kept.lines).length || Object.keys(kept.names).length) localStorage.setItem(key, JSON.stringify(kept));
+    else localStorage.removeItem(key);
+    return big;
+  } catch (e) { console.error(e); return false; }
+}
+
+// First in the save queue, so the Dub page reads its result: cleared once saved or the dub gone, else kept for the next load
+function duReplay(key) {
+  duSaving = duSaving.then(async (ok) => {
+    try {
+      const raw = localStorage.getItem(key), kept = JSON.parse(raw), id = key.slice(DU_UNSAVED.length);
+      await Promise.all([rpc('dub.lines', { id }), rpc('dub.get', { id })]).then(([now, a]) => {
+        // Only what is still as the page last read it: a save made since (another window or browser, a new language) wins
+        const lines = Object.entries(kept.lines).filter(([n, [, was]]) => now.find((l) => l.n === Number(n))?.translation === was)
+          .map(([n, [translation]]) => ({ n: Number(n), translation }));
+        const speakers = Object.entries(kept.names).filter(([k, [, was]]) => a.speakers?.find((s) => s.id === Number(k))?.name === was)
+          .map(([k, [name]]) => ({ id: Number(k), name }));
+        if (lines.length || speakers.length) return rpc('dub.edit', { id, ...(lines.length ? { lines } : {}), ...(speakers.length ? { speakers } : {}) });
+      }).catch((e) => { if (e.code !== 'not_found') throw e; });
+      if (localStorage.getItem(key) === raw) localStorage.removeItem(key); // else a newer save changed it: that part still waits
+    } catch (e) { console.error(e); }
+    return ok;
+  });
+}
+try { for (let i = 0; i < localStorage.length; i++) if (localStorage.key(i).startsWith(DU_UNSAVED)) duReplay(localStorage.key(i)); } catch {}
 
 async function duEdit(id, lines, speakers, keepalive) {
   try {
