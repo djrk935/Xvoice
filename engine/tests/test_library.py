@@ -1,10 +1,13 @@
 import json, re, subprocess, uuid, wave
+import numpy as np
 import pytest
+import soundfile as sf
 
-from voicestudio_engine import library, rpc
+from voicestudio_engine import analyze, library, rpc, tts
 from voicestudio_engine.rpc import RpcError
 
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+R24 = 24000
 
 
 @pytest.fixture(autouse=True)
@@ -91,6 +94,59 @@ def test_keeps_only_first_30_seconds(media, voices):
         assert w.getnframes() == pytest.approx(30 * 24000, abs=2400)
 
 
+def tone_at(path, lufs, samples=12 * R24):
+    """`samples` (12 s) of 440 Hz at `lufs`, 24 kHz 16-bit: ffmpeg passes it through sample for sample."""
+    x = np.sin(2 * np.pi * 440 * np.arange(samples) / R24)
+    sf.write(str(path), x * 10 ** ((lufs - analyze._lufs(x, R24)) / 20), R24, subtype="PCM_16")
+    return path
+
+
+@pytest.mark.parametrize("lufs", [-40, -12], ids=["quiet", "loud"])
+def test_import_levels_the_reference_to_minus_27_lufs_and_keeps_its_length(tmp_path, voices, lufs):
+    v = imp(tone_at(tmp_path / "in.wav", lufs))
+    x, rate = sf.read(str(voices / v["id"] / "reference.wav"))
+    assert analyze._lufs(x, rate) == pytest.approx(-27, abs=0.5)
+    assert (len(x), v["duration_s"]) == (12 * R24, 12.0)
+
+
+@pytest.mark.parametrize("samples", [12 * R24 - 1, 12 * R24 + 1])
+def test_import_levels_a_clip_that_ends_mid_frame(tmp_path, voices, samples):
+    # the detector's 32 ms frames, counted back at 24 kHz, can end one sample past such a clip
+    v = imp(tone_at(tmp_path / "in.wav", -40, samples))
+    x, rate = sf.read(str(voices / v["id"] / "reference.wav"))
+    assert (len(x), analyze._lufs(x, rate)) == (samples, pytest.approx(-27, abs=0.5))
+
+
+@pytest.mark.parametrize("lsb", [0, 1], ids=["digital silence", "an idle microphone"])
+def test_silence_imports_unchanged(tmp_path, voices, lsb):
+    # +-1 LSB (-92 dBFS) levelled to -27 LUFS would be noise at -20 dBFS; zeros stay zeros at any gain
+    x = np.random.default_rng(0).integers(-lsb, lsb + 1, 12 * R24) / 32768
+    sf.write(str(tmp_path / "in.wav"), x, R24, subtype="PCM_16")
+    v = imp(tmp_path / "in.wav")
+    y, _ = sf.read(str(voices / v["id"] / "reference.wav"))
+    assert (len(y), v["duration_s"], np.array_equal(y, x)) == (12 * R24, 12.0, True)
+
+
+def syllables(lufs, seconds=15):
+    """Speech to stt's detector, as test_stt's seconds(): a 150 Hz square wave, 0.2 s on, 0.1 s off; 24 kHz."""
+    t = np.arange(seconds * R24) / R24
+    x = np.sign(np.sin(2 * np.pi * 150 * t)) * (t % 0.3 < 0.2)
+    return x * 10 ** ((lufs - analyze._lufs(x, R24)) / 20)
+
+
+@pytest.mark.parametrize("extra", ["nothing", "a cough", "a DC offset"])
+def test_the_voice_is_levelled_whatever_comes_with_it(tmp_path, voices, extra):
+    # measured with the whole clip, half a second of noise 30 dB over a quiet voice set the gain: -55 LUFS, not -27
+    x, at = syllables(-40), slice(3 * R24, 3 * R24 + R24 // 2)
+    if extra == "a cough":
+        noise = np.random.default_rng(0).standard_normal(R24 // 2)
+        x[at] += noise * 10 ** ((-10 - analyze._lufs(noise, R24)) / 20)
+    x += 0.1 if extra == "a DC offset" else 0
+    sf.write(str(tmp_path / "in.wav"), np.clip(x, -1, 1), R24, subtype="PCM_16")
+    y, rate = sf.read(str(voices / imp(tmp_path / "in.wav")["id"] / "reference.wav"))
+    assert analyze._lufs(np.delete(y, at), rate) == pytest.approx(-27, abs=0.5)
+
+
 @pytest.mark.parametrize("kind,code", [
     ("mp4_no_audio", "unreadable_audio"), ("empty", "unreadable_audio"), ("text", "unreadable_audio"),
     ("short", "too_short"),
@@ -130,13 +186,20 @@ def test_name_of_100_chars_after_trim_is_accepted(media):
     ({"name": ""}, "empty_name"), ({"name": "   "}, "empty_name"),
     ({"name": "x" * 101}, "name_too_long"),
     ({"languages": ["eng"]}, "bad_language"), ({"languages": ["EN"]}, "bad_language"),
-    ({"languages": ["en", "e1"]}, "bad_language"),
+    ({"languages": ["en", "e1"]}, "bad_language"), ({"languages": ["zz"]}, "bad_language"),
 ])
 def test_import_validation(media, voices, kwargs, code):
     with pytest.raises(RpcError) as e:
         imp(media["aiff"], **kwargs)
     assert e.value.code == code
     assert leftovers(voices) == []
+
+
+def test_every_language_a_page_can_send_is_accepted(media):
+    from mlx_whisper.tokenizer import LANGUAGES as WHISPER
+    # Import, Clone and Design offer codes of tts.LANGUAGES; Analyze & Clone also the one Whisper heard ("jw": Javanese)
+    codes = sorted({*tts.LANGUAGES, *(c for c in WHISPER if len(c) == 2)})
+    assert imp(media["aiff"], languages=codes)["languages"] == codes
 
 
 DESIGNED = {"kind": "designed", "description": "Warm and calm.", "model": "qwen3-tts-voicedesign",
@@ -167,6 +230,7 @@ def test_list_is_newest_first_and_skips_damaged_entries(voices):
     new = fake_voice(voices, "2026-06-01T00:00:00Z")
     (voices / fake_voice(voices) / "voice.json").write_text("{not json")
     (voices / fake_voice(voices) / "voice.json").write_text("[1, 2]")
+    (voices / fake_voice(voices) / "voice.json").write_text("[" * 100_000 + "]" * 100_000)  # RecursionError in json
     (voices / fake_voice(voices) / "reference.wav").unlink()
     half = fake_voice(voices)
     (voices / half).rename(voices / f".tmp-{half}")  # an import interrupted before its final rename
